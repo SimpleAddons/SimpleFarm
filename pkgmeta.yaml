@@ -1,0 +1,4 @@
+package-as: SimpleFarm
+enable-nolib-creation: no
+ignore:
+  - README.md

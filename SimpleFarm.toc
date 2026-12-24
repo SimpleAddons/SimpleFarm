@@ -1,0 +1,12 @@
+## Interface: 16001
+## Title: SimpleFarm
+## Notes: Farming sessions, mapped routes, loot, gold, XP, history and personal records for World of Warcraft Forever.
+## Author: SimpleAddons
+## Version: 0.2.16
+## SavedVariablesPerCharacter: SimpleFarmDB
+## OptionalDeps: Auctionator
+Ledger.lua
+Routes.lua
+MapOverlays.lua
+RouteJournal.lua
+SimpleFarm.lua
