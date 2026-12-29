@@ -2,6 +2,7 @@ local _, ns = ...
 local journal, db, selected, comparison, zone, itemPage = nil, nil, nil, nil, nil, 1
 local artMap, lastRoute, lastCount, lastComparison
 local savedPage, mode = 1, 1
+local preview
 local WIDTH, HEIGHT = 520, 350
 local zoom, panX, panY = 1, 0, 0
 local options = {
@@ -66,6 +67,7 @@ end
 
 local function selectRun(id)
     journal.nameBox:ClearFocus(); journal.nameBox:Hide()
+    preview=nil
     selected, itemPage, zone = id, 1, nil
     zoom, panX, panY, artMap = 1, 0, 0, false
     if updateCanvasPosition then updateCanvasPosition() end
@@ -110,24 +112,22 @@ local function powerOfTwo(n)
     return size
 end
 
-local function drawArt(map)
-    if artMap == map then return end
-    artMap = map
-    local canvas = journal.canvas
+function ns.PaintZone(target,map,mapW,mapH)
+    local canvas=target.canvas
     for _, tile in ipairs(canvas.tiles) do tile:Hide() end
     for _, tile in ipairs(canvas.overlays) do tile:Hide() end
     local layers = C_Map and map and safe(C_Map.GetMapArtLayers, map)
     local layer = layers and layers[1]
     local files = C_Map and map and safe(C_Map.GetMapArtLayerTextures, map, 1)
     if not layer or not files or #files == 0 then
-        journal.artStatus = map and "Map artwork unavailable · coordinate trail" or "Start farming to record a route"
+        target.artStatus = map and "Map artwork unavailable · coordinate trail" or "Start farming to record a route"
         return
     end
     local w, h, tw, th = layer.layerWidth, layer.layerHeight, layer.tileWidth, layer.tileHeight
     if not w or not h or not tw or not th or w <= 0 or h <= 0 or tw <= 0 or th <= 0 then
-        journal.artStatus = "Coordinate trail"; return
+        target.artStatus = "Coordinate trail"; return
     end
-    local mapW, mapH = WIDTH * zoom, HEIGHT * zoom
+
     local function place(pool, index, file, x, y, tileW, tileH, fullW, fullH, level)
         local tile = pool[index]
         if not tile then tile = canvas:CreateTexture(nil, "BACKGROUND", nil, level); pool[index] = tile end
@@ -181,8 +181,15 @@ local function drawArt(map)
             piece(key, data, tonumber(x), tonumber(y), tonumber(pw), tonumber(ph))
         end
     end
-    journal.artStatus = nil
+    target.artStatus=nil
 end
+
+local function drawArt(map)
+    if artMap == map then return end
+    artMap = map
+    ns.PaintZone(journal,map,WIDTH*zoom,HEIGHT*zoom)
+end
+
 
 updateCanvasPosition = function()
     local canvas = journal.canvas
@@ -439,6 +446,16 @@ function ns.RefreshRouteJournal(force)
         local playerZone = safe(C_Map.GetBestMapForUnit, "player")
         if type(playerZone) == "number" then ids[1] = playerZone end
     end
+    if preview then
+        zone=preview
+        ids = {preview}
+    elseif selected == db.session.id and C_Map then
+        local here = safe(C_Map.GetBestMapForUnit,"player")
+        if type(here)=="number" and (not zone or ns.Gathering.active) then
+            zone = here
+            if not (route and route.zones and route.zones[here]) then table.insert(ids,1,here) end
+        end
+    end
     local found, zoneIndex
     for index, id in ipairs(ids) do if id == zone then found, zoneIndex = true, index end end
     if not found then
@@ -448,6 +465,8 @@ function ns.RefreshRouteJournal(force)
     end
     if not zone then artMap = false end
     drawArt(zone)
+    ns.Explorer.attach(journal.canvas,zone)
+    ns.Gathering.render(zone)
     local count = route and #route.points or 0
     if force or route ~= lastRoute or count ~= lastCount or otherRoute ~= lastComparison or journal.drawZone ~= zone or selected == db.session.id then
         drawRoutes(route, otherRoute, rec.items or rec.rows)
@@ -461,9 +480,9 @@ function ns.RefreshRouteJournal(force)
     journal.run:SetText(mapHeading .. "  ·  " .. prefix)
     journal.selectedLabel:SetText("Selected: " .. title)
     journal.miniStatus:SetText(title .. "  ·  " .. prefix .. "  ·  " .. ns.FarmUI.timeText(rec.seconds or 0))
-    local zoneName = zone and ((route and route.zones[zone]) or (otherRoute and otherRoute.zones[zone]) or ("Map " .. zone)) or ""
-    journal.zoneButton:SetShown(#ids > 1 and not settingsOpen and not routesOpen)
-    journal.zoneButton:SetText("Zone: " .. zoneName .. " (" .. (zoneIndex or 1) .. "/" .. #ids .. ")")
+    local zoneName = zone and ((route and route.zones[zone]) or (otherRoute and otherRoute.zones[zone]) or ns.Gathering.zones[zone] or ("Map " .. zone)) or ""
+    journal.zoneButton:SetShown((preview or #ids > 1) and not settingsOpen and not routesOpen)
+    journal.zoneButton:SetText(preview and ("Back to route / "..zoneName) or "Zone: " .. zoneName .. " (" .. (zoneIndex or 1) .. "/" .. #ids .. ")")
     journal.primary:SetText(stats(rec))
     local UI = ns.FarmUI
     journal.secondary:SetText(other and ("Compared: " .. (other.name or other.location or "Saved run")
@@ -556,6 +575,7 @@ local function applyMode()
     journal.settingsButton:SetShown(mode ~= 3)
     journal.routesButton:SetText(routesOpen and "Map" or "Saved routes")
     journal.routesButton:SetShown(mode == 1)
+    journal.explore:SetShown(mode == 1)
     journal.mapPane:ClearAllPoints()
     if mode == 1 then
         journal:SetSize(850, 550)
@@ -731,6 +751,7 @@ local function makeJournal()
     viewport:EnableMouse(true); viewport:EnableMouseWheel(true)
     viewport:SetScript("OnMouseWheel", function(_, delta) zoomMap(delta, true) end)
     viewport:SetScript("OnMouseDown", function(self, button)
+        if ns.Explorer.mark(zone, journal.canvas, button) then return end
         if button ~= "LeftButton" or zoom <= 1 then return end
         local startX, startY = GetCursorPosition()
         local originX, originY = panX, panY
@@ -758,6 +779,10 @@ local function makeJournal()
     canvas.playerMarker = canvas:CreateTexture(nil, "OVERLAY", nil, 6)
     canvas.playerMarker:SetSize(8, 8); canvas.playerMarker:SetColorTexture(1, .98, .84, 1); canvas.playerMarker:SetRotation(math.pi / 4); canvas.playerMarker:Hide()
     journal.canvas = canvas
+    ns.Gathering.mount(viewport,canvas,function(id)
+        preview,zone=id,id
+        resetZoom()
+    end)
     local zoomControls = CreateFrame("Frame", nil, map)
     zoomControls:SetSize(70, 24); zoomControls:SetPoint("BOTTOMRIGHT", viewport, "BOTTOMRIGHT", -8, 8)
     zoomControls:SetFrameLevel(viewport:GetFrameLevel() + 8)
@@ -765,6 +790,7 @@ local function makeJournal()
     UI.button(zoomControls, "-", 32, 0, 0, function() zoomMap(-1, false) end)
     UI.button(zoomControls, "+", 32, 38, 0, function() zoomMap(1, false) end)
     journal.zoneButton = UI.button(map, "Zone", 250, 0, 0, function()
+        if preview then preview,zone=nil,nil;resetZoom();return end
         local rec, other = currentRecord(), compareRecord()
         zone = cycle(mapIDs(rec.route, other and other.route), zone, 1)
         resetZoom()
@@ -790,6 +816,13 @@ local function makeJournal()
         applyMode(); ns.RefreshRouteJournal(true)
     end)
     journal.routesButton:ClearAllPoints(); journal.routesButton:SetPoint("TOPRIGHT", -246, -25)
+    journal.explore = UI.button(journal, "Explorer", 88, 0, 0, function()
+        settingsOpen,routesOpen=false,false
+        applyMode()
+        ns.Gathering.explore()
+    end)
+    journal.explore:ClearAllPoints()
+    journal.explore:SetPoint("TOPRIGHT", -363, -25)
     local settings = CreateFrame("Frame", nil, map)
     settings:SetSize(WIDTH, HEIGHT + 34); settings:SetPoint("TOPLEFT")
     journal.settingsPane = settings
@@ -847,12 +880,27 @@ local function makeJournal()
     table.insert(UISpecialFrames, "SimpleFarmRouteJournal")
 end
 
-function ns.OpenRouteJournal(database, id)
-    db, selected, comparison, zone, itemPage, savedPage = database, id or database.session.id, nil, nil, 1, 1
+function ns.OpenRouteJournal(database, id, requestedMap)
+    preview=requestedMap and ns.Gathering.maps[requestedMap] and requestedMap or nil
+    db, selected, comparison, zone, itemPage, savedPage = database, id or database.session.id, nil, requestedMap, 1, 1
     if not journal then makeJournal() end
     mode, settingsOpen, routesOpen = 1, false, false
     zoom, panX, panY, artMap = 1, 0, 0, false; updateCanvasPosition(); applyMode()
     journal.nameBox:ClearFocus(); journal.nameBox:Hide()
     journal:Show()
     ns.RefreshRouteJournal(true)
+end
+
+-- Navigation preserves the selected run, zoom, comparison and preview.
+function ns.ShowFarmMap()
+    if journal then
+        journal:Show()
+        ns.RefreshRouteJournal(false)
+    else
+        ns.OpenRouteJournal(db)
+    end
+end
+
+function ns.HideFarmMap()
+    if journal then journal:Hide() end
 end

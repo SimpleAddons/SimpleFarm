@@ -24,6 +24,7 @@ end
 
 function ns.SampleRoute(session, now, force, loot, gold, kill, harvest, lootKey)
     local route = ns.Route(session)
+    if loot or kill or gold or harvest then ns.Explorer.dirty=true end
     if not C_Map then return end
     local map = call(C_Map.GetBestMapForUnit, "player")
     local pos = valid(map) and call(C_Map.GetPlayerMapPosition, map, "player")
@@ -75,6 +76,21 @@ function ns.SampleRoute(session, now, force, loot, gold, kill, harvest, lootKey)
                     for key, quantity in pairs(point.lootItems or {}) do addLoot(prior, key, quantity) end
                     prior.gold = (prior.gold or 0) + (point.gold or 0)
                     prior.kills = (prior.kills or 0) + (point.kills or 0)
+                    prior.fish = (prior.fish or 0) + (point.fish or 0)
+                    for _,field in ipairs({"enemies","fishLoot"}) do
+                        if point[field] then
+                            prior[field]=prior[field] or {}
+                            for key,n in pairs(point[field]) do prior[field][key]=(prior[field][key] or 0)+n end
+                        end
+                    end
+                    if point.ranks then
+                        prior.ranks=prior.ranks or {}
+                        for key,rank in pairs(point.ranks) do prior.ranks[key]=math.min(rank,prior.ranks[key] or rank) end
+                    end
+                    if point.minLevel then
+                        prior.minLevel=math.min(prior.minLevel or point.minLevel,point.minLevel)
+                        prior.maxLevel=math.max(prior.maxLevel or point.maxLevel,point.maxLevel)
+                    end
                     for _, kind in ipairs({"herb", "ore", "skin", "chest"}) do
                         prior[kind] = (prior[kind] or 0) + (point[kind] or 0)
                     end
@@ -103,9 +119,9 @@ function ns.RouteSnapshot(session)
     for i, point in ipairs(route.points) do
         local p = {}
         for k, v in pairs(point) do
-            if k == "lootItems" then
-                p.lootItems = {}
-                for key, quantity in pairs(v) do p.lootItems[key] = quantity end
+            if k == "lootItems" or k == "enemies" or k == "fishLoot" or k == "ranks" then
+                p[k] = {}
+                for key, quantity in pairs(v) do p[k][key] = quantity end
             else p[k] = v end
         end
         copy.points[i] = p
@@ -117,7 +133,8 @@ function ns.RouteItems(rows)
     local items = {}
     for i, entry in ipairs(rows) do
         items[i] = {key = entry.key, name = entry.name, id = entry.id, link = entry.link, icon = entry.icon,
-            quantity = entry.quantity, price = entry.price, quality = entry.quality, source = entry.source}
+            quantity = entry.quantity, price = entry.price, quality = entry.quality, source = entry.source,
+            material = entry.material, canScan = entry.canScan}
     end
     return items
 end

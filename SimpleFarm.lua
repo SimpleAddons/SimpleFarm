@@ -6,14 +6,14 @@ local view, page = "Session", 1
 local lastXP, lastLocation, lastTick
 local pending, recentLines, lineOrder = {}, {}, {}
 local MEDIA = "Interface\\AddOns\\SimpleFarm\\Media\\"
-local GOLD = {.24, .13, .035}
-local GREEN = {.12, .35, .13}
-local MUTED = {.30, .20, .11}
-local WHITE = {.07, .045, .02}
+local GOLD = {.94,.77,.49}
+local GREEN = {.62,.84,.57}
+local MUTED = {.75,.73,.68}
+local WHITE = {.96,.94,.89}
 local CREAM = {1, .94, .78}
 local qualities = {
-    [0] = {.28, .27, .24}, [1] = WHITE, [2] = {.12, .35, .13},
-    [3] = {.12, .24, .52}, [4] = {.38, .16, .50}, [5] = {.62, .22, .06},
+    [0] = {.76,.74,.69}, [1] = WHITE, [2] = GREEN,
+    [3] = {.50,.77,1}, [4] = {.83,.60,1}, [5] = {1,.6,.24},
 }
 local itemAPI = C_Item or {}
 local metrics = {
@@ -90,6 +90,7 @@ local function recordHarvest(unit, guid, spellID)
     end
     db.session.harvests = ns.HarvestCount(db.session) + 1
     ns.SampleRoute(db.session, GetTime(), false, nil, nil, nil, kind)
+    ns.Explorer.harvest(db.session,kind)
 end
 
 -- Known classic treasure chest game-object IDs. Only confirmed looted slots count.
@@ -261,13 +262,9 @@ local function itemDetails(entry)
     if classID == 7 then entry.material = materialSubclasses[subClassID]
     elseif classID == 3 then entry.material = "gems"
     elseif classID ~= nil then entry.material = nil end
-    local api = Auctionator and Auctionator.API and Auctionator.API.v1
-    local market
-    if binding ~= 1 and classID ~= 12 then
-        local link = readable(itemLink) and type(itemLink) == "string" and itemLink or entry.link
-        if type(link) == "string" then market = numeric(safe(api and api.GetAuctionPriceByItemLink, addon, link)) end
-        if not market or market <= 0 then market = numeric(safe(api and api.GetAuctionPriceByItemID, addon, entry.id)) end
-    end
+    entry.canScan = binding ~= 1 and classID ~= 12
+    local market = entry.canScan and ns.Market.price(entry.id)
+    entry.price, entry.source = nil, nil
     if market and market > 0 and market >= (vendor or 0) then
         entry.price, entry.source = market, "market"
     elseif vendor then
@@ -288,6 +285,14 @@ local function receiveLoot(message, line)
     local entry = ns.AddItem(session, key, item, quantity)
     ns.SampleRoute(session, GetTime(), false, quantity, nil, nil, nil, key)
     if not itemDetails(entry) then queueItem(key, entry) end
+    -- Fishing loot must have a confirmed fishing loot window.
+    local point = session.route and session.route.points[#session.route.points]
+    if ns.Explorer.fishingUntil and GetTime() <= ns.Explorer.fishingUntil and point and not session.route.gap then
+        point.fish = (point.fish or 0) + quantity
+        ns.Explorer.harvest(session,"fish")
+        point.fishLoot = point.fishLoot or {}
+        point.fishLoot[key] = (point.fishLoot[key] or 0) + quantity
+    end
 end
 
 local function refreshSavedSnapshot()
@@ -311,8 +316,9 @@ local function resolveItems(id)
     if changed then refreshSavedSnapshot() end
 end
 
--- Refresh local Auctionator cache values without initiating auction searches.
+-- Revalue the current run from saved scans and vendor data.
 local function refreshItemPrices()
+    ns.Explorer.dirty=true
     local changed = false
     for key, entry in pairs(db.session.items) do
         local price, source, material = entry.price, entry.source, entry.material
@@ -371,6 +377,7 @@ local function stop()
     session.elapsed = ns.Elapsed(session, now)
     session.started = nil
     ns.Archive(db, session, now, stamp())
+    ns.Explorer.dirty=true
 end
 
 local function start()
@@ -384,7 +391,7 @@ end
 local function toggleSession()
     if db.session.started then
         stop()
-        ns.OpenRouteJournal(db, db.session.id)
+        ns.Planner.routes(db)
     else
         start()
     end
@@ -404,7 +411,7 @@ local function reset(startNew, openFinished)
     refresh()
     if openFinished ~= false then
         for _, record in ipairs(db.history) do
-            if record.id == finishedID then ns.OpenRouteJournal(db, finishedID); break end
+            if record.id == finishedID then ns.Planner.routes(db,finishedID); break end
         end
     end
     return db.session.id
@@ -424,6 +431,7 @@ function ns.DeleteSavedRoute(id)
     for index, record in ipairs(db.history) do
         if record.id == id then
             table.remove(db.history, index)
+            ns.Explorer.dirty=true
             if id == db.session.id then
                 db.nextID = db.nextID + 1
                 db.session = ns.NewSession(db.nextID, stamp())
@@ -447,33 +455,10 @@ local function font(parent, size, color)
 end
 
 local function style(frame)
-    local cover = frame:CreateTexture(nil, "BACKGROUND")
-    cover:SetAllPoints()
-    cover:SetTexture(MEDIA .. "Journal")
+    return ns.FarmTrim.panel(frame,true)
 end
-
-local function fill(parent)
-    local texture = parent:CreateTexture(nil, "BACKGROUND")
-    texture:SetAllPoints()
-    texture:SetTexture(MEDIA .. "Parchment")
-    texture:SetVertexColor(.92, .83, .69)
-    local border = parent:CreateTexture(nil, "BORDER")
-    border:SetPoint("TOPLEFT", 1, -1); border:SetPoint("TOPRIGHT", -1, -1)
-    border:SetHeight(1); border:SetColorTexture(.58, .36, .14, .9)
-    return texture
-end
-
-local function paintButton(control)
-    local enabled = control:IsEnabled()
-    local shade = control.hovered and 1 or .94
-    if not enabled then shade = .72 end
-    for _, texture in ipairs(control.skin) do
-        texture:SetTexture(MEDIA .. (not enabled and "GreenButton" or "LeatherButton"))
-        texture:SetVertexColor(shade, shade, shade)
-    end
-    control.caption:SetTextColor(unpack(CREAM))
-    control.caption:Show()
-end
+local fill=ns.FarmTrim.inset
+local paintButton=ns.FarmTrim.button
 
 local function button(parent, title, width, x, y, handler)
     local control = CreateFrame("Button", nil, parent)
@@ -586,9 +571,7 @@ refresh = function()
     local session, now = db.session, GetTime()
     local summary = ns.Summarize(session, now)
     local active = session.started ~= nil
-    local status = (active and "Running  " or "Stopped  ") .. timeText(summary.seconds)
-    panel.status:SetText(status)
-    panel.status:SetTextColor(unpack(active and GREEN or MUTED))
+    panel.status:update(summary.seconds,active)
     panel.start:SetText(active and "Stop" or "Start")
     panel.compactStart:SetText(active and "Stop" or "Start")
     for name, tab in pairs(panel.tabButtons) do
@@ -618,11 +601,7 @@ refresh = function()
     end
     local sessionView = panel.views.Session
     sessionView.location:SetText(active and location() or (session.location or location()))
-    local hasAuctionator = Auctionator and Auctionator.API and Auctionator.API.v1
-    local pricing = hasAuctionator and "AH + vendor estimates" or "Vendor estimates (Auctionator unavailable)"
-    if hasAuctionator and summary.quantity > 0 and summary.market == 0 then
-        pricing = "AH + vendor estimates (no AH price data)"
-    end
+    local pricing = summary.market > 0 and "AH scans + vendor estimates" or "Vendor estimates - Scan at the AH from Loot"
     if summary.unknown > 0 then pricing = pricing .. "  |  " .. summary.unknown .. " unpriced" end
     sessionView.pricing:SetText(pricing)
     if view == "Loot" then
@@ -664,6 +643,8 @@ refresh = function()
         end
     end
     local paginated = view == "Loot" or view == "History"
+    panel.scan:SetShown(view == "Loot")
+    panel.scanStatus:SetShown(view == "Loot")
     panel.pages:SetShown(not db.compact and paginated)
 end
 
@@ -739,9 +720,7 @@ local function buildPanel()
     local title = font(panel, 21, WHITE)
     title:SetPoint("TOPLEFT", 25, -17)
     title:SetText("SimpleFarm")
-    panel.status = font(panel, 11, MUTED)
-    panel.status:SetPoint("TOPRIGHT", -105, -23)
-    panel.status:SetJustifyH("RIGHT")
+    panel.status = ns.FarmTrim.clock(panel,-105,15,false)
     headerButton(panel, "X", -18, function() panel:Hide() end)
     panel.minimize = headerButton(panel, "-", -45, function() db.compact = not db.compact; applyLayout(); refresh() end)
     local gear = headerButton(panel, "", -72, function()
@@ -754,13 +733,14 @@ local function buildPanel()
     panel.tabs:SetAllPoints()
     panel.views, panel.tabButtons = {}, {}
     for index, name in ipairs({"Session", "Loot", "History", "Records"}) do
-        panel.tabButtons[name] = button(panel.tabs, name, 93, 24 + (index - 1) * 97, -48, function() selectView(name) end)
+        panel.tabButtons[name] = button(panel.tabs, name, 73, 24 + (index - 1) * 77, -48, function() selectView(name) end)
         local body = CreateFrame("Frame", nil, panel)
         body:SetPoint("TOPLEFT", 24, -82)
         body:SetSize(382, 250)
         panel.views[name] = body
     end
 
+    button(panel.tabs, "Explore", 74, 332, -48, function() panel:Hide();ns.Planner.open(db) end)
     local session = panel.views.Session
     session.location = font(session, 12, GOLD)
     session.location:SetPoint("TOPLEFT", 2, -3)
@@ -777,7 +757,7 @@ local function buildPanel()
     session.pricing:SetWidth(380); session.pricing:SetWordWrap(false)
     panel.start = button(session, "Start", 120, 0, -263, toggleSession)
     session.reset = button(session, "Save & reset", 128, 126, -263, function() reset() end)
-    session.route = button(session, "Route map", 122, 260, -263, function() ns.OpenRouteJournal(db, db.session.id) end)
+    session.route = button(session, "Route map", 122, 260, -263, function() ns.Planner.open(db) end)
 
     local loot = panel.views.Loot
     for _, column in ipairs({{"Item", 32}, {"Qty", 209}, {"Each", 249}, {"Est. total", 323}}) do
@@ -802,7 +782,7 @@ local function buildPanel()
             if not self.entry then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             if self.entry.link then pcall(GameTooltip.SetHyperlink, GameTooltip, self.entry.link) end
-            GameTooltip:AddLine(self.entry.source == "market" and "Auctionator estimate" or self.entry.source == "vendor" and "Vendor value" or "Price unavailable", 1, .78, .3)
+            GameTooltip:AddLine(self.entry.source == "market" and ns.Market.details(self.entry.id, money) or self.entry.source == "vendor" and "Vendor value" or "Price unavailable", 1, .78, .3)
             GameTooltip:Show()
         end)
         row:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -816,6 +796,7 @@ local function buildPanel()
     panel.historyRows = {}
     for index = 1, 5 do
         local row = CreateFrame("Frame", nil, history)
+        ns.FarmTrim.highlight(row)
         row:SetPoint("TOPLEFT", 0, -21 - (index - 1) * 48)
         row:SetSize(382, 45)
         fill(row)
@@ -824,7 +805,7 @@ local function buildPanel()
         row.value = font(row, 13, GOLD); row.value:SetPoint("TOPRIGHT", -8, -5)
         row.rate = font(row, 10, GREEN); row.rate:SetPoint("BOTTOMRIGHT", -8, 7)
         row:EnableMouse(true)
-        row:SetScript("OnMouseUp", function(self, mouse) if mouse == "LeftButton" and self.recordID then ns.OpenRouteJournal(db, self.recordID) end end)
+        row:SetScript("OnMouseUp", function(self, mouse) if mouse == "LeftButton" and self.recordID then ns.Planner.routes(db,self.recordID) end end)
         panel.historyRows[index] = row
     end
     history.empty = font(history, 13, MUTED); history.empty:SetPoint("CENTER"); history.empty:SetText("Stop a session to save your results.")
@@ -836,6 +817,26 @@ local function buildPanel()
     panel.pagination = font(panel.pages, 11, MUTED); panel.pagination:SetPoint("CENTER", panel.pages, "LEFT", 65, 0)
 
     local records = panel.views.Records
+    panel.scan = button(panel.pages, "Scan loot", 112, 270, 0, function()
+        refreshItemPrices()
+        local ids, seen = {}, {}
+        for _, entry in pairs(db.session.items) do
+            if entry.id and entry.canScan ~= false and not seen[entry.id] then
+                seen[entry.id] = true
+                ids[#ids+1] = entry.id
+            end
+        end
+        ns.Market.scan(ids, function(busy, message)
+            panel.scan:SetText(busy and "Stop scan" or "Scan loot")
+            panel.scanStatus:SetText(message)
+            if not busy then refreshItemPrices(); refresh() end
+        end)
+    end)
+    panel.scanStatus = font(panel.pages, 10, MUTED)
+    panel.scanStatus:SetPoint("LEFT", 134, 0)
+    panel.scanStatus:SetWidth(134)
+    panel.scanStatus:SetWordWrap(false)
+
     panel.recordRows = {}
     for index, info in ipairs({
         {"total", "Most earned in a session", true}, {"rate", "Best estimated gold/hour", true},
@@ -856,16 +857,38 @@ local function buildPanel()
     compact:SetPoint("TOPLEFT", 24, -48); compact:SetSize(382, 104); panel.compactView = compact
     metric(compact, "total", "Estimated earnings", 0, 0, 189, GOLD)
     metric(compact, "rate", "Estimated gold/hour", 193, 0, 189, GREEN)
-    compact.harvests = font(compact, 11, WHITE); compact.harvests:SetPoint("TOPLEFT", 3, -50)
-    local harvestLabel = font(compact, 10, MUTED); harvestLabel:SetPoint("LEFT", compact.harvests, "RIGHT", 4, 0); harvestLabel:SetText("harvests")
+    local tally=CreateFrame("Frame",nil,compact)
+    tally:SetPoint("TOPLEFT",0,-46)
+    tally:SetSize(382,23)
+    fill(tally)
+    local function counter(key,text,icon,x)
+        if x>0 then
+            local divider=tally:CreateTexture(nil,"BORDER")
+            divider:SetSize(1,15)
+            divider:SetPoint("LEFT",x,0)
+            divider:SetColorTexture(.47,.43,.35,.7)
+        end
+        local symbol=tally:CreateTexture(nil,"ARTWORK")
+        symbol:SetPoint("LEFT",x+7,0)
+        symbol:SetSize(15,15)
+        symbol:SetTexture(icon)
+        symbol:SetTexCoord(.085,.915,.085,.915)
+        local name=font(tally,10,MUTED)
+        name:SetPoint("LEFT",x+26,0)
+        name:SetText(text)
+        local number=font(tally,12,WHITE)
+        number:SetPoint("LEFT",x+75,0)
+        number:SetSize(45,18)
+        number:SetJustifyH("RIGHT")
+        number:SetWordWrap(false)
+        compact[key]=number
+    end
+    counter("harvests","Harvests",134400,0)
+    counter("kills","Kills",132355,127)
+    counter("items","Items",133633,254)
     panel.compactStart = button(compact, "Start", 120, 0, -72, toggleSession)
     button(compact, "Save & reset", 128, 126, -72, function() reset() end)
-    button(compact, "Route map", 122, 260, -72, function() ns.OpenRouteJournal(db, db.session.id) end)
-    compact.kills = font(compact, 11, WHITE); compact.kills:SetPoint("TOPLEFT", 107, -50)
-    compact.items = font(compact, 11, WHITE); compact.items:SetPoint("TOPLEFT", 267, -50)
-    local kills = font(compact, 10, MUTED); kills:SetPoint("LEFT", compact.kills, "RIGHT", 4, 0); kills:SetText("kills")
-    local items = font(compact, 10, MUTED); items:SetPoint("LEFT", compact.items, "RIGHT", 4, 0); items:SetText("items")
-
+    button(compact, "Route map", 122, 260, -72, function() ns.Planner.open(db) end)
     buildSettings()
     panel:SetScript("OnShow", refresh)
     panel:SetScript("OnHide", function() settings:Hide() end)
@@ -874,8 +897,31 @@ local function buildPanel()
     panel:Hide()
 end
 
+function ns.FarmSessionToggle()
+    if db.session.started then stop() else start() end
+    refresh()
+end
+
+function ns.FarmTracker()
+    db.compact=true
+    applyLayout()
+    panel:Show()
+    refresh()
+end
+
+function ns.FarmOptions()
+    view,page,db.compact="Session",1,false
+    applyLayout()
+    panel:Show()
+    refresh()
+    settings:Show()
+end
+
 local function togglePanel()
-    if panel:IsShown() then panel:Hide() else panel:Show() end
+    if not db then return end
+    if settings:IsShown() then settings:Hide() end
+    panel:Hide()
+    ns.Planner.toggle(db)
 end
 
 local function buildMinimap()
@@ -925,7 +971,7 @@ events:SetScript("OnUpdate", function(_, elapsed)
     clock = 0
     if priceClock >= 30 then
         priceClock = 0
-        if db.session.started or panel:IsShown() then refreshItemPrices() end
+        if db.session.started or panel:IsShown() or ns.Planner.visible() then refreshItemPrices() end
     end
     if db.session.started then updateXP(); updateLocation(GetTime()); ns.SampleRoute(db.session, GetTime(), false) end
     if ns.RefreshRouteJournal then ns.RefreshRouteJournal() end
@@ -939,6 +985,9 @@ events:SetScript("OnEvent", function(self, event, ...)
         if a ~= addon then return end
         SimpleFarmDB = SimpleFarmDB or {}
         db = SimpleFarmDB
+        ns.Market.init(db)
+        ns.Explorer.init(db)
+        ns.Gathering.init(db)
         db.history, db.records = db.history or {}, db.records or {}
         db.nextID = db.nextID or 1
         db.session = db.session or ns.NewSession(db.nextID, stamp())
@@ -976,9 +1025,13 @@ events:SetScript("OnEvent", function(self, event, ...)
         updateXP(); refresh()
     elseif db.session.started then
         if event == "UNIT_SPELLCAST_SUCCEEDED" then recordHarvest(...)
-        elseif event == "LOOT_READY" or event == "LOOT_OPENED" then captureChestSlots()
+        elseif event == "LOOT_READY" or event == "LOOT_OPENED" then
+            ns.Explorer.fishingUntil = safe(IsFishingLoot) and (GetTime()+2) or nil
+            captureChestSlots()
         elseif event == "LOOT_SLOT_CLEARED" and numeric(a) then lootChestSlot(a)
-        elseif event == "LOOT_CLOSED" then chestSlots = {}
+        elseif event == "LOOT_CLOSED" then
+            chestSlots = {}
+            if ns.Explorer.fishingUntil then ns.Explorer.fishingUntil = GetTime()+.35 end
         elseif event == "CHAT_MSG_LOOT" then receiveLoot(a, select(11, ...))
         elseif event == "CHAT_MSG_MONEY" then
             local gained = lootMoney(a)
@@ -992,6 +1045,7 @@ events:SetScript("OnEvent", function(self, event, ...)
                 and (a == safe(UnitGUID, "player") or a == safe(UnitGUID, "pet")) then
                 db.session.kills = db.session.kills + 1
                 ns.SampleRoute(db.session, GetTime(), false, nil, nil, 1)
+                ns.Explorer.kill(db.session, b)
             end
         elseif event == "ZONE_CHANGED" or event == "ZONE_CHANGED_NEW_AREA" or event == "ZONE_CHANGED_INDOORS" then
             updateLocation(GetTime())
@@ -1010,6 +1064,10 @@ end
 SLASH_SIMPLEFARM1 = "/simplefarm"
 SLASH_SIMPLEFARM2 = "/sfarm"
 SlashCmdList.SIMPLEFARM = function(input)
-    if db and input == "map" then ns.OpenRouteJournal(db, db.session.id)
+    if db and (input == "explore" or input == "explorer") then ns.Explorer.open()
+    elseif db and input == "map" then ns.Planner.open(db)
+    elseif db and input == "session" then ns.Planner.open(db,true)
+    elseif db and input == "tracker" then ns.FarmTracker()
+    elseif db and input == "routes" then ns.Planner.routes(db)
     elseif panel then togglePanel() end
 end

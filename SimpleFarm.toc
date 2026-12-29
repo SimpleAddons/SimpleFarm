@@ -1,12 +1,26 @@
 ## Interface: 16001
 ## Title: SimpleFarm
-## Notes: Farming sessions, mapped routes, loot, gold, XP, history and personal records for World of Warcraft Forever.
+## Notes: Plan farming loops, follow the minimap, level professions and compare session loot and gold per hour.
 ## Author: SimpleAddons
-## Version: 0.2.16
+## Version: 0.4.0
 ## SavedVariablesPerCharacter: SimpleFarmDB
-## OptionalDeps: Auctionator
 Ledger.lua
 Routes.lua
 MapOverlays.lua
 RouteJournal.lua
+Market.lua
+Scan.lua
+ExplorerData.lua
+Circuit.lua
+Explorer.lua
+Gathering.lua
+Atlas.lua
+SkillAtlas.lua
+ForeverData.lua
+StarterData.lua
+GatheringOverlay.lua
+FarmGuide.lua
+Planner.lua
+FarmTrim.lua
+FarmDesk.lua
 SimpleFarm.lua
