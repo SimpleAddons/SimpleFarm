@@ -3,10 +3,10 @@ local P,g,E=ns.Planner,ns.Gathering,ns.Explorer
 local F,db,cfg,ui,goal,results,chosen,here
 local materialPage,zonePage,lootPage=1,1,1
 local matches={}
-local gold={.94,.77,.49}
-local cream={.96,.94,.89}
-local dim={.75,.73,.68}
-local green={.62,.84,.57}
+local gold={1,.81,.35}
+local cream={1,.953,.855}
+local dim={.86,.81,.72}
+local green={.68,1,.27}
 local modes={{"efficient","Efficient"},{"gold","Gold"},{"market","AH value"},{"mixed","Mixed"},{"custom","Custom"}}
 local function box(parent,x,y,w,h)
     local b=CreateFrame("Frame",nil,parent,"BackdropTemplate")
@@ -88,17 +88,29 @@ local function chartHover(chart)
     end
     local w,h=chart:GetWidth(),chart:GetHeight()
     for i,p in ipairs(chosen.path) do
+        if chosen.camp and not cfg.route then break end
         local dx,dy=x-p.x*w,y-p.y*h
         local d=dx*dx+dy*dy
         if cfg.route and d<144 then
             title,detail="Stop "..i.."  /  "..p.label,chart.steps[i].detail
             break
         end
-        if not title and cfg.heat and not cfg.clean and d<(20+math.min(24,(p.qty or 1)*2))^2 then
+        if not title and not chosen.camp and cfg.heat and not cfg.clean and d<(20+math.min(24,(p.qty or 1)*2))^2 then
             title,detail=p.label,(p.qty or 1).." mapped spots near stop "..i
         end
     end
-    if not title and cfg.route then
+    if not title and chosen.camp and cfg.heat and not cfg.clean then
+        local inCamp=false
+        for i,p in ipairs(chosen.path) do
+            local q=chosen.path[i%#chosen.path+1]
+            if (p.y*h>y)~=(q.y*h>y) and x<w*(p.x+(q.x-p.x)*(y/h-p.y)/(q.y-p.y)) then inCamp=not inCamp end
+        end
+        if inCamp then
+            title=chosen.prey.."  /  Level "..chosen.range
+            detail=("%.1f, %.1f   /   Hunting area"):format(x*100/w,y*100/h)
+        end
+    end
+    if not title and (cfg.route) then
         for i,p in ipairs(chosen.path) do
             local j=i%#chosen.path+1
             local q=chosen.path[j]
@@ -131,11 +143,25 @@ local function panMap(x,y)
     chart:SetPoint("TOPLEFT",view,"TOPLEFT",-chart.panX,chart.panY)
 end
 
+-- The planner and minimap use exactly the same ordered boundary.
+local function campArea(chart,r,w,h)
+    local polygon={}
+    for i,p in ipairs(r.path) do polygon[i]={x=p.x*w,y=p.y*h} end
+    E.shadeCamp(chart,polygon,cfg.intensity)
+end
+
 local function renderMap()
     local chart=F.canvas
     local r=chosen
     local zone=r and r.zone or here
-    if F.zone~=zone then
+    if r and r.camp and F.centerCamp~=r then
+        F.centerCamp=r
+        chart.drag=nil
+        local vw,vh=F.viewport:GetWidth(),F.viewport:GetHeight()
+        chart.zoom=3
+        chart:SetSize(vw*chart.zoom,vh*chart.zoom)
+        panMap(r.focus.x*vw*chart.zoom-vw/2,r.focus.y*vh*chart.zoom-vh/2)
+    elseif F.zone~=zone then
         chart.zoom=1
         chart:SetSize(F.viewport:GetWidth(),F.viewport:GetHeight())
         panMap(0,0)
@@ -149,15 +175,32 @@ local function renderMap()
         F.zone=zone
         ns.PaintZone(F,zone,w,h)
     end
+    if not r or not r.camp then F.centerCamp=nil end
+    if chart.campBands and not (r and r.camp and cfg.heat and not cfg.clean) then E.shadeCamp(chart) end
     if F.player then F.player:Hide() end
-    F.mapTitle:SetText(g.zones[zone] or "Choose a destination")
+    F.zoneTitle:SetText(r and r.name or g.zones[zone] or "Choose a destination")
+    F.mapTitle:SetText("")
     for _,group in ipairs({chart.pins,chart.lines,chart.steps,chart.glows}) do
         for _,v in ipairs(group) do v:Hide() end
+    end
+    if r and r.camp then
+        F.mapTitle:SetText(("Camp center   %.1f, %.1f"):format(r.focus.x*100,r.focus.y*100))
+        if cfg.heat and not cfg.clean then campArea(chart,r,w,h) end
+    end
+    local heat=r and r.camp and cfg.heat and not cfg.clean
+    if E.guide and r and E.guide.original==r.path then
+        E.guide.heat=heat
+        E.guide.intensity=cfg.intensity
+        E.previewRoute(nil)
+    elseif not E.guide and r and (cfg.route or heat) then
+        E.previewRoute(r,heat and cfg.intensity or nil,cfg.route)
+    else
+        E.previewRoute(nil)
     end
     chart.visiblePins=0
     local n=0
     local layers=cfg.layers
-    if not cfg.clean then
+    if not cfg.clean and not (r and r.camp) then
         local enabled={}
         local onlyTarget=layers.target and goal.keys and not layers[goal.kind]
         for k,v in pairs(layers) do if v then enabled[k]=true end end
@@ -166,13 +209,14 @@ local function renderMap()
         end
         if layers.target and goal.kind~="none" and goal.kind~="wild" then
             enabled.target=nil
-            if goal.kind=="skin" then enabled.skin=nil
+            if goal.level then enabled.grind=nil
+            elseif goal.kind=="skin" then enabled.skin=nil
             elseif goal.kind=="drop" then enabled.drop=goal.id
             elseif not enabled[goal.kind] and goal.keys then
                 enabled[goal.kind]=true
             else enabled[goal.kind]=true end
         end
-        local pins=g.collect(zone,enabled)
+        local pins=goal.level and {} or g.collect(zone,enabled)
         if goal.kind=="skin" and layers.target then
             for _,p in ipairs(g.enemyPoints(zone,goal.zones[zone] or {})) do
                 p.label=p.details[next(p.details)]
@@ -193,6 +237,7 @@ local function renderMap()
                 pin:SetTexture(info and (itemIcon(info[3]) or fallback[info[2]]) or "Interface\\AddOns\\SimpleFarm\\Media\\ExplorerAura.tga")
                 pin:SetSize(info and 14 or 38,info and 14 or 38)
                 if info then pin:SetVertexColor(1,1,1,1) else pin:SetVertexColor(1,.2,.02,.72) end
+                pin:SetAlpha(1)
                 pin.px,pin.py=p.x*w,p.y*h
                 pin.note=p.label or (info and info[1]) or goal.name
                 if P.skill[p.key] then pin.note=pin.note.."  /  "..P.skill[p.key] end
@@ -207,7 +252,7 @@ local function renderMap()
     local path=r.path
     for i,p in ipairs(path) do
         local q=path[i%#path+1]
-        if cfg.route and #path>1 then
+        if (cfg.route) and #path>1 then
             local line=chart.lines[i] or chart:CreateLine(nil,"OVERLAY")
             chart.lines[i]=line
             line:SetThickness(3)
@@ -216,7 +261,7 @@ local function renderMap()
             line:SetEndPoint("TOPLEFT",chart,q.x*w,-q.y*h)
             line:Show()
         end
-        if cfg.heat and not cfg.clean then
+        if cfg.heat and not cfg.clean and not goal.level then
             local glow=chart.glows[i] or icon(chart,"Interface\\AddOns\\SimpleFarm\\Media\\ExplorerAura.tga",0,0,60)
             chart.glows[i]=glow
             glow:ClearAllPoints()
@@ -298,11 +343,14 @@ local function updateStats()
 end
 
 local function showTab(session)
-    F.sessionView:SetShown(session)
+    local leveling=session=="level"
+    F.levelView:SetShown(leveling)
+    F.sessionView:SetShown(session==true)
     F.planning:SetShown(not session)
     active(F.mapTab,not session,"Map")
-    active(F.runTab,session,"Session")
-    if session then updateStats() end
+    active(F.runTab,session==true,"Session")
+    active(F.levelTab,leveling,"Leveling")
+    if leveling then F.levelTick() elseif session then updateStats() end
 end
 
 local editing=false
@@ -379,6 +427,12 @@ local function showZone(row)
         lines[5]="Skinning rank "..goal.skill
         lines[6]="Mapped beast locations"
     end
+    if row and row.camp then
+        lines[1]=row.prey
+        lines[2]="Level "..row.range.."   /   "..#row.camp.." cells"
+        lines[4]="Check for players and elites."
+        lines[5],lines[6]="",""
+    end
     if row and row.field then
         lines[1]=#path.." stops  /  "..(row.personal and "Your trail" or "Enemy camps")
         lines[4]=row.cashRate and (money(row.cashRate).."/hr looted") or "No measured gold/hr yet"
@@ -406,10 +460,20 @@ local function showPage(index)
         b.sub:SetShown(r~=nil)
         if r then
             b.note=r.name
-            b.detail=r.count.." mapped locations. Ranked by density and loop length."
-            b.sub:SetText(r.field and (r.cashRate and money(r.cashRate).."/hr looted" or "Enemy density estimate") or cfg.mode=="market" and r.value and r.value>0 and money(r.value).." / sample loop" or (r.here and "Nearby  •  " or "")..#r.path.." stops  /  "..r.spots.." spots")
+            b.detail=r.camp and r.prey.."   /   Level "..r.range or r.count.." mapped locations. Ranked by density and loop length."
+            b.sub:SetText(r.camp and (r.range.."  /  "..r.prey) or r.field and (r.cashRate and money(r.cashRate).."/hr looted" or "Enemy density estimate") or cfg.mode=="market" and r.value and r.value>0 and money(r.value).." / sample loop" or (r.here and "Nearby  •  " or "")..#r.path.." stops  /  "..r.spots.." spots")
         end
     end
+    local y=42+math.min(4,math.max(0,#results-(zonePage-1)*4))*49
+    local function place(t,x,top)
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT",F.zonePanel,x,-top)
+    end
+    place(F.prevZone,16,y)
+    place(F.nextZone,177,y)
+    place(F.page,63,y+2)
+    place(F.detailTitle,14,y+41)
+    for i,t in ipairs(F.details) do place(t,15,y+72+(i-1)*24) end
     showZone(results[(zonePage-1)*4+1])
 end
 
@@ -422,11 +486,18 @@ local function targetControl()
     F.layers.target:SetEnabled(not empty)
     F.layers.target:SetChecked(not empty and cfg.layers.target or false)
     F.category:SetText(empty and (cfg.mode=="mixed" and "Herbs + ore" or "No target selected")
-        or goal.skill and "Leveling   /   "..goal.skill or P.professions[goal.kind])
+        or goal.level and "Mob grinding" or goal.skill and "Leveling   /   "..goal.skill or P.professions[goal.kind])
 end
 
 local function rank(key,prefer)
     if editing then setEdit(false) end
+    if goal and goal.level and not (key or ""):match("^grind:") and F.beforeLevel then
+        cfg.route,cfg.heat,cfg.clean,cfg.layers.target=unpack(F.beforeLevel,1,4)
+        F.layers.route:SetChecked(cfg.route)
+        F.layers.heat:SetChecked(cfg.heat)
+        F.clean:SetText(cfg.clean and "Show overlays" or "Hide overlays")
+        F.beforeLevel=nil
+    end
     if cfg.mode=="gold" and key~="wild" then cfg.mode="efficient" end
     goal=P.resolve(key)
     if key~="wild" then cfg.target=goal.key end
@@ -546,6 +617,215 @@ local function save()
     updateFavorite()
 end
 
+-- Leveling uses active session time. XP includes quest and rested gains.
+local function buildLeveling()
+    local v=F.levelView
+    local target,style,first,spots,loaded=nil,"normal",1,{},nil
+    local function number(x) return tostring(math.floor(x+.5)) end
+    local function duration(seconds)
+        local minutes=math.ceil(seconds/60)
+        return math.floor(minutes/60).."h "..(minutes%60).."m"
+    end
+    local head=box(v,0,0,1012,87)
+    icon(head,132333,16,16,51)
+    local title=label(head,82,10,280,20,gold)
+    local progress=label(head,82,40,268,12,cream)
+    local bar=CreateFrame("StatusBar",nil,head)
+    bar:SetPoint("TOPLEFT",82,-63)
+    bar:SetSize(254,9)
+    bar:SetStatusBarTexture("Interface\\Buttons\\WHITE8X8")
+    bar:SetMinMaxValues(0,1)
+    bar:SetStatusBarColor(.94,.62,.18)
+    local bg=bar:CreateTexture(nil,"BACKGROUND")
+    bg:SetAllPoints();bg:SetColorTexture(.19,.13,.07)
+    local values={}
+    for i,text in ipairs({"XP / hour","Kills / hour","XP to level","Time to level"}) do
+        local x=361+(i-1)*160
+        label(head,x,15,148,13,dim):SetText(text)
+        values[i]=label(head,x,37,148,21,i==1 and green or gold)
+    end
+    local camps=box(v,0,95,664,418)
+    label(camps,17,11,315,18,gold):SetText("Recommended hunting areas")
+    local levelText=label(camps,337,13,110,14,gold)
+    local function adjust(n)
+        target=n and math.min(60,math.max(1,target+n)) or nil
+        loaded=nil
+        F.levelTick()
+    end
+    button(camps,"-",30,450,12,function() adjust(-1) end)
+    button(camps,"+",30,484,12,function() adjust(1) end)
+    button(camps,"My level",115,526,12,function() adjust() end)
+    local toggles={}
+    for i,option in ipairs({{"easy","Easier"},{"normal","Near level"},{"hard","Higher"}}) do
+        toggles[i]=button(camps,option[2],106,17+(i-1)*110,48,function()
+            style=option[1]
+            loaded=nil
+            F.levelTick()
+        end)
+    end
+    local bandText=label(camps,355,49,287,12,dim)
+    local list={}
+    local function pastRates()
+        local best={}
+        for _,r in ipairs(db.history or {}) do
+            if r.id~=db.session.id and (r.seconds or 0)>=300 and (r.kills or 0)>0 and (r.xp or 0)>0
+                and r.location and not r.mixed then
+                local rate=r.xp*3600/r.seconds
+                best[r.location]=math.max(best[r.location] or 0,rate)
+            end
+        end
+        return best
+    end
+    local function viewSpot(r,loop)
+        if not r then return end
+        if editing then setEdit(false) end
+        if cfg.mode=="gold" or cfg.mode=="mixed" then cfg.mode="efficient" end
+        F.beforeLevel=F.beforeLevel or {cfg.route,cfg.heat,cfg.clean,cfg.layers.target}
+        goal=F.grindGoal
+        results=spots
+        F.count:SetText("Up to 8 stops")
+        F.scope:SetText("All zones")
+        here=currentMap()
+        targetControl()
+        F.layers.target:SetChecked(true)
+        cfg.layers.target=true
+        cfg.minimap=true
+        P.updateMini()
+        cfg.heat,cfg.route,cfg.clean=true,loop,false
+        F.layers.heat:SetChecked(true)
+        F.layers.route:SetChecked(loop)
+        F.clean:SetText("Hide overlays")
+        for _,pair in ipairs(modes) do active(F.modes[pair[1]],pair[1]==cfg.mode,pair[2]) end
+        F.modeNote:SetText("Amber shows the hunting area. Turn on Show route to see the loop.")
+        F.centerCamp=nil
+        showTab(false)
+        showPage(math.ceil(r.index/4))
+        showZone(r)
+        if loop then F.beginLoop() end
+    end
+    for i=1,5 do
+        local y=84+(i-1)*53
+        local card=box(camps,12,y,640,51)
+        local r={}
+        list[i]=r
+        r.name=label(card,12,4,268,14,gold)
+        r.mob=label(card,12,24,282,11,cream)
+        r.density=label(card,296,4,135,12,green)
+        r.coords=label(card,296,24,137,11,dim)
+        r.map=button(card,"Heat map",94,435,13,function() viewSpot(r.data,false) end)
+        r.loop=button(card,"Start loop",94,535,13,function() viewSpot(r.data,true) end)
+        hint(r.map);hint(r.loop)
+        r.map.primary=true;r.map:SetText("Heat map")
+        r.frame=card
+    end
+    local empty=label(camps,24,171,586,15,dim)
+    empty:SetText("No mapped camps in this range. Try another level or difficulty.")
+    local prev=button(camps,"<",36,18,357,function() first=first-5;F.levelTick() end)
+    local count=label(camps,60,358,83,12,cream)
+    count:SetJustifyH("CENTER")
+    local nextPage=button(camps,">",36,149,357,function() first=first+5;F.levelTick() end)
+    label(camps,199,359,444,11,dim):SetText("Your zone first, then clusters with the most mapped spots.")
+    label(camps,18,388,632,11,dim):SetText("Mapped spawns only. Verify enemy levels, elite status and competition before pulling.")
+    local side=box(v,672,95,340,418)
+    label(side,16,12,302,18,gold):SetText("Grinding session")
+    local summary=label(side,16,41,309,12,cream)
+    local actions=button(side,"Resume",149,16,68,function() ns.FarmSessionToggle();F.levelTick() end)
+    button(side,"New run",149,173,68,function() ns.StartNewRoute();F.levelTick() end)
+    label(side,16,106,300,15,gold):SetText("Most killed this run")
+    local targets,history={},{}
+    for i=1,4 do
+        targets[i]=label(side,16,130+(i-1)*21,305,12,cream)
+    end
+    label(side,16,210,309,15,gold):SetText("Best runs by XP / hour")
+    for i=1,3 do
+        local row={}
+        history[i]=row
+        local y=231+(i-1)*41
+        row.title=label(side,16,y,225,12,cream)
+        row.title:SetHeight(40)
+        row.title:SetWordWrap(true)
+        row.title:SetJustifyV("MIDDLE")
+        row.open=button(side,"Route",78,245,y+8,function()
+            if row.run then P.routes(db,row.run.id) end
+        end)
+    end
+    local note=label(side,16,357,308,11,dim)
+    note:SetHeight(57);note:SetWordWrap(true)
+    note:SetText("Runs need 5 minutes, kills and XP. Rates include all XP earned while recording, including quests and rested bonuses.")
+    function F.levelTick()
+        local snap=ns.LevelSnapshot()
+        local level=snap and snap.level or F.lastLevel or 1
+        local limit=snap and snap.limit or 0
+        local xp=snap and snap.xp or 0
+        local left=math.max(0,limit-xp)
+        local run=db.session
+        local secs=ns.Elapsed(run,GetTime())
+        local rate=secs>0 and run.xp*3600/secs or 0
+        title:SetText("Level "..level.."    /    "..(run.started and "Recording" or "Paused"))
+        progress:SetText(limit>0 and ("%d / %d XP    (%.1f%%)"):format(xp,limit,100*xp/limit) or "XP bar unavailable")
+        bar:SetValue(limit>0 and xp/limit or 0)
+        values[1]:SetText(number(rate))
+        values[2]:SetText(secs>0 and number(run.kills*3600/secs) or "-")
+        values[3]:SetText(limit>0 and left or "-")
+        values[4]:SetText(rate>0 and limit>0 and duration(left*3600/rate) or "-")
+        summary:SetText(("%d min   /   %d kills   /   %d XP"):format(secs/60,run.kills,run.xp))
+        actions:SetText(run.started and "Pause" or "Resume")
+        local kills,historyRows={},{}
+        for name,n in pairs(run.grindKills or {}) do kills[#kills+1]={name=name,n=n} end
+        table.sort(kills,function(a,b) return a.n>b.n or a.n==b.n and a.name<b.name end)
+        for i,t in ipairs(targets) do
+            local mob=kills[i]
+            t:SetText(mob and mob.n.." x "..mob.name or i==1 and "Target enemies to log kills." or "")
+        end
+        for _,r in ipairs(db.history or {}) do
+            if r.id~=run.id and (r.seconds or 0)>=300 and (r.kills or 0)>0 and (r.xp or 0)>0 then
+                historyRows[#historyRows+1]=r
+            end
+        end
+        table.sort(historyRows,function(a,b) return a.xp*b.seconds>b.xp*a.seconds end)
+        for i,row in ipairs(history) do
+            local r=historyRows[i]
+            row.run=r
+            row.title:SetText(r and number(r.xp*3600/r.seconds).."  /  "..(r.location or "Run") or i==1 and "Save a run to compare areas." or "")
+            row.open:SetShown(r and r.route and r.route.points and #r.route.points>=2 or false)
+        end
+        local auto=math.min(60,math.max(1,level))
+        if not target or (F.lastLevel and F.lastLevel~=level and target==F.lastLevel) then target=auto end
+        F.lastLevel=level
+        local zone=currentMap()
+        local key=target..":"..style..":"..tostring(zone)
+        if loaded~=key then
+            loaded=key
+            first=1
+            F.grindGoal=P.grindGoal(target,style,UnitFactionGroup("player"))
+            spots=P.rank(F.grindGoal,{mode="efficient",stops=8},zone)
+            for i,r in ipairs(spots) do r.index=i end
+        end
+        for i,bt in ipairs(toggles) do active(bt,style==({"easy","normal","hard"})[i],({"Easier","Near level","Higher"})[i]) end
+        levelText:SetText("Level "..target)
+        bandText:SetText("Enemy levels "..F.grindGoal.low.." - "..F.grindGoal.high)
+        count:SetText(math.ceil(first/5).." / "..math.max(1,math.ceil(#spots/5)))
+        prev:SetEnabled(first>1);nextPage:SetEnabled(first+4<#spots)
+        empty:SetShown(#spots==0)
+        local rates=pastRates()
+        for i,row in ipairs(list) do
+            local r=spots[first+i-1]
+            row.data=r
+            row.frame:SetShown(r~=nil)
+            if r then
+                row.name:SetText(r.name..(r.here and "  * Here" or ""))
+                row.mob:SetText(r.prey.."   /   Lv "..r.range)
+                row.density:SetText(rates[r.name] and number(rates[r.name]).." XP/h *" or #r.camp.." spawn cells")
+                row.map.note=r.name.."   /   "..r.prey
+                row.map.detail=#r.camp.." mapped spawn cells. "..(rates[r.name] and "* Your best XP/hour for this zone, all runs of 5+ minutes with kills and XP." or "Heat shows recorded locations, not live spawns.")
+                row.loop.note="Follow the loop"
+                row.loop.detail=#r.path.." stops. Starts recording if paused. Travel to this zone and check terrain first."
+                row.coords:SetText(("%.1f, %.1f"):format(r.focus.x*100,r.focus.y*100))
+            end
+        end
+    end
+end
+
 local function build()
     ui=ns.FarmUI
     F=box(UIParent,0,0,1052,608)
@@ -563,15 +843,17 @@ local function build()
     local top=box(F,7,6,1038,61)
     local brand=icon(top,"Interface\\AddOns\\SimpleFarm\\Media\\SimpleAddons",13,9,42)
     brand:SetTexCoord(.115,.915,.09,.89)
-    label(top,66,10,264,25,gold):SetText("SimpleFarm")
-    label(top,68,37,256,12,dim):SetText("Farming Intelligence")
-    F.mapTab=button(top,"Map",73,304,18,function() showTab(false) end)
-    F.runTab=button(top,"Session",93,381,18,function() showTab(true) end)
-    button(top,"Routes",80,478,18,function() P.routes(db) end)
-    button(top,"Favorites",91,562,18,function() F.library.browse(true) end)
-    button(top,"History",83,657,18,function() showOther(function() E.history(function() P.open(db) end) end) end)
-    F.mini=button(top,"Mini route",94,744,18,function() cfg.minimap=not cfg.minimap;P.updateMini() end)
-    button(top,"Settings",82,842,18,function() showOther(ns.FarmOptions) end)
+    label(top,66,10,206,25,gold):SetText("SimpleFarm")
+    label(top,68,37,199,12,dim):SetText("Farming Intelligence")
+    F.mapTab=button(top,"Map",57,273,18,function() showTab(false) end)
+    F.runTab=button(top,"Session",76,334,18,function() showTab(true) end)
+    F.levelTab=button(top,"Leveling",84,414,18,function() showTab("level") end)
+    button(top,"Routes",70,502,18,function() P.routes(db) end)
+    button(top,"Favorites",82,576,18,function() F.library.browse(true) end)
+    button(top,"History",73,662,18,function() showOther(function() E.history(function() P.open(db) end) end) end)
+    F.mini=button(top,"Mini route",94,739,18,function() cfg.minimap=not cfg.minimap;P.updateMini() end)
+    F.mini.statusToggle=true
+    button(top,"Settings",82,837,18,function() showOther(ns.FarmOptions) end)
     button(top,"_",35,930,18,function() showOther(ns.FarmTracker) end)
     button(top,"X",35,974,18,function() F:Hide() end)
     F.planning=CreateFrame("Frame",nil,F)
@@ -579,6 +861,9 @@ local function build()
     F.planning:SetPoint("TOPLEFT",20,-76)
     F.sessionView=CreateFrame("Frame",nil,F)
     F.sessionView:SetAllPoints(F.planning)
+    F.levelView=CreateFrame("Frame",nil,F)
+    F.levelView:SetAllPoints(F.planning)
+    buildLeveling()
     buildSession()
 
     local v=F.planning
@@ -627,7 +912,7 @@ local function build()
     check("ore","Mining",245)
     check("fish","Fishing pools",271)
     check("chest","Treasure",297)
-    check("heat","Route hotspots",323)
+    check("heat","Heat map",323)
     check("route","Show route",349)
     F.opacity=button(left,"",172,13,386,function()
         cfg.intensity=cfg.intensity%100+25
@@ -653,16 +938,18 @@ local function build()
             if key=="custom" and chosen then setEdit(true);renderMap() end
         end)
     end
-    F.modeNote=label(v,211,31,561,11,dim)
-    F.modeNote:SetHeight(32);F.modeNote:SetWordWrap(true)
-    local surround=box(v,205,66,565,390)
+    F.zoneTitle=label(v,211,27,553,16,gold)
+    F.zoneTitle:SetJustifyH("CENTER")
+    F.modeNote=label(v,211,48,553,12,dim)
+    F.modeNote:SetHeight(31);F.modeNote:SetWordWrap(true);F.modeNote:SetJustifyH("CENTER")
+    local surround=box(v,205,81,565,375)
     local viewport=CreateFrame("Frame",nil,surround)
     viewport:SetPoint("TOPLEFT",6,-6)
-    viewport:SetSize(553,378)
+    viewport:SetSize(553,363)
     viewport:SetClipsChildren(true)
     local chart=CreateFrame("Frame",nil,viewport)
     F.viewport,F.canvas=viewport,chart
-    chart:SetSize(553,378)
+    chart:SetSize(553,363)
     chart.zoom=1
     panMap(0,0)
     local function zoomBy(factor)
@@ -742,12 +1029,15 @@ local function build()
         renderMap()
     end)
     F.save=button(v,"Favorite",103,317,484,save)
-    F.start=button(v,"Start route",130,504,484,function()
+    function F.beginLoop()
         if not chosen or #chosen.path<2 then return end
         if not db.session.started then ns.FarmSessionToggle() end
-        E.startGuide(chosen.path,false,cfg.reverse,true)
+        if not cfg.minimap then cfg.minimap=true;P.updateMini() end
+        E.startGuide(chosen.path,false,cfg.reverse,true,chosen.camp and cfg.heat and cfg.intensity or nil)
         if E.guide then showOther(ns.FarmTracker) end
-    end)
+    end
+    F.start=button(v,"Start route",130,504,484,F.beginLoop)
+    F.start.primary=true;F.start:SetText("Start route")
     F.stopRoute=button(v,"Stop route",130,639,484,function()
         if not E.guide then return end
         E.endGuide()
@@ -765,19 +1055,21 @@ local function build()
     F.reverse:SetText(cfg.reverse and "Reverse" or "Forward")
 
     local right=box(v,776,0,236,514)
+    F.zonePanel=right
     label(right,13,11,211,16,gold):SetText("Recommended zones")
     F.areas={}
     for i=1,4 do
         local b=button(right,"",208,14,42+(i-1)*49,function(self) showZone(self.row) end)
         hint(b)
-        b.sub=label(right,18,68+(i-1)*49,206,11,dim)
+        b.sub=label(right,18,68+(i-1)*49,206,12,dim)
         F.areas[i]=b
     end
-    button(right,"<",42,16,239,function() showPage(zonePage-1) end)
+    F.prevZone=button(right,"<",42,16,239,function() showPage(zonePage-1) end)
     F.page=label(right,63,241,110,12)
     F.page:SetJustifyH("CENTER")
-    button(right,">",42,177,239,function() showPage(zonePage+1) end)
-    label(right,14,280,208,16,gold):SetText("Route details")
+    F.nextZone=button(right,">",42,177,239,function() showPage(zonePage+1) end)
+    F.detailTitle=label(right,14,280,208,16,gold)
+    F.detailTitle:SetText("Route details")
     F.details={}
     for i=1,6 do F.details[i]=label(right,15,311+(i-1)*24,206,12,i==4 and green or cream) end
     F.levelButton=button(right,"Level profession",208,14,472,function() end)
@@ -1155,7 +1447,8 @@ local function build()
         t=t+dt
         if t<1 then return end
         t=0
-        if F.sessionView:IsShown() then updateStats()
+        if F.levelView:IsShown() then F.levelTick()
+        elseif F.sessionView:IsShown() then updateStats()
         else
             F.player:Hide()
             if F.zone and F.zone==currentMap() and C_Map.GetPlayerMapPosition then
@@ -1188,7 +1481,7 @@ function P.open(database,session)
     P.updateMini()
     F:SetScale(math.min(1,UIParent:GetWidth()/1080,UIParent:GetHeight()/640))
     F:Show()
-    if not goal or (not E.guide and goal.kind~="record" and (currentMap()~=here or cfg.mode=="gold")) then
+    if not goal or (not E.guide and goal.kind~="record" and not goal.level and (currentMap()~=here or cfg.mode=="gold")) then
         rank(cfg.mode=="gold" and "wild" or cfg.target)
     end
     showTab(session or false)

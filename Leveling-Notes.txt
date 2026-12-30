@@ -1,0 +1,32 @@
+SimpleFarm - Leveling
+=====================
+Type /sfarm level or click Leveling in the planner. My level follows the current
+character. Use + and - to plan ahead, or pick Easier, Near level or Higher.
+The Classic recommendations cover levels 1 to 60. A zone shown first because
+you are already there is marked Here. Other zones rank by distinct mapped cells
+around a local cluster. Level ranges describe the main target on each card.
+
+Heat map opens an area without drawing a route. Hover over the colored cells
+to identify targets. A brighter gold area has more mapped records nearby.
+Start loop uses up to eight mapped stops and begins or resumes recording.
+Check paths, hostile factions, cliffs, caves, elites and other players in game.
+The addon cannot see real-time spawn availability, enemy tags or respawn times.
+Start a new run per area for cleaner comparisons. Session XP includes all XP
+earned while tracking. Time to level assumes that the current pace continues.
+A saved run needs five minutes, positive XP and at least one kill for the
+leaderboard. The XP/h shown with * is a personal zone best, not a forecast.
+
+Source notes
+------------
+The map records and beast levels come from the bundled atlas. See the Atlas
+notices for data credits. The clustering, suggested coordinates, rankings and
+loop generation are calculated locally. Classic levels are estimates for this
+realm. No guide's XP/hour promises are used. Further reference camps use the
+following guides and individual Classic NPC level lookups:
+https://www.wowhead.com/classic/guide/mage-aoe-farming-leveling-classic-wow
+https://www.zockify.com/classic/mage/leveling/
+https://gotwarcraft.com/guides/leveling/1-60.php
+https://www.warcrafttavern.com/wow-classic/guides/1-60-grinding/
+https://classicdb.ch/?npc=1007
+https://classicdb.ch/?npc=2269
+https://classicdb.ch/?npc=1791

@@ -2,6 +2,20 @@
 
 **Pick a farm, follow a loop, and see what you brought home.** SimpleFarm is a standalone farming planner and session tracker for World of Warcraft Forever. It works from your first run and uses your own results to help you choose where to go next.
 
+## Where should I grind at my level?
+
+Type **/sfarm level** to see recommended hunting areas for levels 1 to 60. Pick **Easier**, **Near level** or **Higher** to match your pace. Each card shows the zone, target mob, level range and coordinates. Your current zone gets first consideration.
+
+- **Heat map** shows the hunting area in amber. Hover to see the target, or turn on **Show route** to see the loop.
+- **Start loop** starts recording and guides you between stops. Turn on **Mini** to follow along on your minimap.
+- **Compare your runs** with XP per hour, kills per hour, XP remaining and estimated time to level. Save a separate run for each camp. Runs with at least five minutes, one kill and positive XP qualify for your personal rankings.
+
+The map uses recorded spawn locations. Check terrain and competition when you arrive. XP includes quests and rested bonuses earned during your session.
+
+## Get a heads-up while gathering
+
+Open **Settings > Harvest alerts** to choose a glow, a ding or both. Herbs glow green, ore glows blue and skinnable creatures glow gold. The ding sounds when a detected target is in range. Both options start enabled, and you can switch them off independently.
+
 ## First farm in a minute
 
 1. Type `/sfarm` or `/simplefarm` and open **Map**.

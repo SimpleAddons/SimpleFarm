@@ -27,27 +27,35 @@ local function surface(frame,r,g,b)
 end
 
 -- A single metal surround on the window. Group boxes use a shallow inset.
+local media="Interface\\AddOns\\SimpleFarm\\Media\\"
 function trim.panel(frame,major)
-    local base=surface(frame,.072,.076,.078)
-    local grain=frame:CreateTexture(nil,"BACKGROUND",nil,-6)
-    grain:SetPoint("TOPLEFT",3,-3)
-    grain:SetPoint("BOTTOMRIGHT",-3,3)
-    grain:SetTexture("Interface\\AddOns\\SimpleFarm\\Media\\Parchment")
-    grain:SetDesaturated(true)
-    grain:SetVertexColor(.22,.225,.23,major and .2 or .34)
-    if major and frame.SetBackdrop then
-        frame:SetBackdrop({edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",edgeSize=17})
-        frame:SetBackdropBorderColor(.74,.67,.54,1)
-    end
-    local depth=major and 6 or 1
-    for _,side in ipairs({"TOP","LEFT","RIGHT","BOTTOM"}) do
-        line(frame,side,depth,depth,depth,.019,.017,.012)
-    end
-    line(frame,"TOP",depth+1,depth+1,depth+1,.56,.45,.31,.85)
-    line(frame,"BOTTOM",depth+1,depth+1,depth+1,.34,.28,.21,.8)
-    if major then
-        for _,side in ipairs({"TOP","BOTTOM"}) do
-            line(frame,side,8,18,18,.77,.56,.29,.7)
+    local pad=major and 8 or 4
+    local base=surface(frame,.065,.05,.04)
+    local tex={0,22/1024,1-22/1024,1}
+    local vert={0,22/512,1-22/512,1}
+    for x=1,3 do
+        for y=1,3 do
+            local t=frame:CreateTexture(nil,"BACKGROUND",nil,-5)
+            t:SetTexture(media.."Treasury")
+            -- Each slice has two unambiguous corner anchors, including small cards.
+            local left=x==3 and "RIGHT" or "LEFT"
+            local top=y==3 and "BOTTOM" or "TOP"
+            if x==2 and y==2 then
+                t:SetPoint("TOPLEFT",pad,-pad)
+                t:SetPoint("BOTTOMRIGHT",-pad,pad)
+            elseif x==2 then
+                t:SetPoint(top.."LEFT",pad,0)
+                t:SetPoint(top.."RIGHT",-pad,0)
+                t:SetHeight(pad)
+            elseif y==2 then
+                t:SetPoint("TOP"..left,0,-pad)
+                t:SetPoint("BOTTOM"..left,0,pad)
+                t:SetWidth(pad)
+            else
+                t:SetPoint(top..left)
+                t:SetSize(pad,pad)
+            end
+            t:SetTexCoord(tex[x],tex[x+1],vert[y],vert[y+1])
         end
     end
     return base
@@ -55,8 +63,12 @@ end
 
 function trim.inset(parent)
     local base=surface(parent,.122,.127,.128)
-    line(parent,"TOP",0,0,0,.27,.26,.23,.66)
-    line(parent,"BOTTOM",0,0,0,.03,.028,.026)
+    base:SetTexture(media.."Hide")
+    base:SetVertexColor(.87,.86,.84)
+    line(parent,"TOP",0,0,0,.65,.45,.22,.9)
+    line(parent,"LEFT",0,0,0,.39,.26,.13,.9)
+    line(parent,"RIGHT",0,0,0,.29,.19,.09,.95)
+    line(parent,"BOTTOM",0,0,0,.44,.30,.16,.9)
     return base
 end
 
@@ -75,32 +87,22 @@ function trim.button(control)
     local selected=control.layerActive
     local muted=not control:IsEnabled() and not selected
     local hover=control.hovered and not muted
-    if not control.edge then
-        for _,texture in ipairs(control.skin) do texture:Hide() end
-        control.surface=surface(control,.18,.18,.17)
-        control.edge=line(control,"TOP",0,1,1,.44,.38,.29)
-        line(control,"LEFT",0,1,1,.31,.29,.25)
-        line(control,"RIGHT",0,1,1,.07,.06,.05)
-        line(control,"BOTTOM",0,0,0,.024,.02,.018)
-        control.accent=line(control,"BOTTOM",1,1,1,.95,.7,.33)
-        control.caption:SetShadowColor(0,0,0,.88)
-        control.caption:SetShadowOffset(1,-1)
+    local art=selected and "Ember" or control.primary and "Bullion" or hover and "Rivet" or "Bronze"
+    local toggle=control.statusToggle and selected
+    for _,tex in ipairs(control.skin) do
+        tex:SetTexture(media..art)
+        if toggle then tex:SetVertexColor(.36,1,.45,1)
+        elseif selected then tex:SetVertexColor(.83,.77,.64,1)
+        elseif not hover and not control.primary then tex:SetVertexColor(.73,.65,.55,muted and .52 or 1)
+        else tex:SetVertexColor(1,1,1,1) end
+        tex:Show()
     end
-    if selected then
-        control.surface:SetColorTexture(.24,.285,.22,1)
-        control.caption:SetTextColor(1,.86,.55)
-    elseif muted then
-        control.surface:SetColorTexture(.102,.107,.109,1)
-        control.caption:SetTextColor(.63,.63,.6)
-    elseif hover then
-        control.surface:SetColorTexture(.285,.24,.18,1)
-        control.caption:SetTextColor(1,.91,.72)
-    else
-        control.surface:SetColorTexture(.17,.174,.171,1)
-        control.caption:SetTextColor(.94,.912,.85)
-    end
-    control.edge:SetColorTexture(.63,.53,.39,(selected or hover) and 1 or .58)
-    control.accent:SetShown(selected or false)
+    control.caption:SetShadowColor(0,0,0,.95)
+    control.caption:SetShadowOffset(1,-1)
+    if toggle then control.caption:SetTextColor(.69,1,.63)
+    elseif selected or hover or control.primary then control.caption:SetTextColor(1,.87,.52)
+    elseif muted then control.caption:SetTextColor(.64,.58,.48)
+    else control.caption:SetTextColor(1,.953,.855) end
     control.caption:Show()
 end
 

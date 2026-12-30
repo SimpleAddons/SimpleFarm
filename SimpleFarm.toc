@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: SimpleFarm
-## Notes: Plan farming loops, follow the minimap, level professions and compare session loot and gold per hour.
+## Notes: Find leveling camps, follow farming routes, get gathering alerts and compare XP, loot and gold per hour.
 ## Author: SimpleAddons
-## Version: 0.4.0
+## Version: 0.5.0
 ## SavedVariablesPerCharacter: SimpleFarmDB
 Ledger.lua
 Routes.lua
@@ -23,4 +23,5 @@ FarmGuide.lua
 Planner.lua
 FarmTrim.lua
 FarmDesk.lua
+HarvestAlerts.lua
 SimpleFarm.lua

@@ -6,11 +6,11 @@ local view, page = "Session", 1
 local lastXP, lastLocation, lastTick
 local pending, recentLines, lineOrder = {}, {}, {}
 local MEDIA = "Interface\\AddOns\\SimpleFarm\\Media\\"
-local GOLD = {.94,.77,.49}
-local GREEN = {.62,.84,.57}
-local MUTED = {.75,.73,.68}
-local WHITE = {.96,.94,.89}
-local CREAM = {1, .94, .78}
+local GOLD = {1,.81,.35}
+local GREEN = {.68,1,.27}
+local MUTED = {.79,.74,.65}
+local WHITE = {1,.953,.855}
+local CREAM = {1,.91,.59}
 local qualities = {
     [0] = {.76,.74,.69}, [1] = WHITE, [2] = GREEN,
     [3] = {.50,.77,1}, [4] = {.83,.60,1}, [5] = {1,.6,.24},
@@ -335,6 +335,7 @@ local function xpSnapshot()
     if level and xp and limit then return {level = level, xp = xp, limit = limit} end
 end
 
+ns.LevelSnapshot=xpSnapshot
 local function updateXP()
     local snapshot = xpSnapshot()
     if not snapshot then return end
@@ -650,7 +651,7 @@ end
 
 local function buildSettings()
     settings = CreateFrame("Frame", "SimpleFarmSettings", UIParent, "BackdropTemplate")
-    settings:SetSize(455, 387)
+    settings:SetSize(455, 456)
     settings:SetPoint("CENTER", panel, "CENTER")
     settings:SetFrameStrata("DIALOG")
     settings:SetFrameLevel(panel:GetFrameLevel() + 20)
@@ -664,17 +665,16 @@ local function buildSettings()
     subtitle:SetPoint("TOPLEFT", 25, -49); subtitle:SetText("Choose the stats shown on your session dashboard.")
     settings.checks = {}
     local function updateChecks()
-        for _, option in ipairs(metrics) do
-            local control = settings.checks[option.key]
-            control:SetChecked(db.metrics[option.key])
-            control.mark:SetShown(db.metrics[option.key] == true)
+        for key, control in pairs(settings.checks) do
+            local checked = control.values[key] == true
+            control:SetChecked(checked)
+            control.mark:SetShown(checked)
         end
     end
-    for index, option in ipairs(metrics) do
-        local col, row = (index - 1) % 2, math.floor((index - 1) / 2)
+    local function checkbox(option, values, col, y)
         local control = CreateFrame("CheckButton", nil, settings)
         control:SetSize(198, 26)
-        control:SetPoint("TOPLEFT", 25 + col * 204, -74 - row * 27)
+        control:SetPoint("TOPLEFT", 25 + col * 204, y)
         local box = control:CreateTexture(nil, "BACKGROUND")
         box:SetSize(18, 18); box:SetPoint("LEFT", 2, 0); box:SetColorTexture(.33, .21, .10, 1)
         local interior = control:CreateTexture(nil, "ARTWORK")
@@ -686,16 +686,29 @@ local function buildSettings()
         local label = font(control, 12, WHITE)
         label:SetPoint("LEFT", 26, 0); label:SetSize(171, 20); label:SetWordWrap(false); label:SetText(option.label)
         control:SetScript("OnClick", function(self)
-            db.metrics[option.key] = self:GetChecked() and true or false
-            self.mark:SetShown(db.metrics[option.key])
+            values[option.key] = self:GetChecked() and true or false
+            self.mark:SetShown(values[option.key])
+            if values == db.harvestAlerts then ns.SetHarvestAlerts(values); return end
             applyLayout(); refresh()
         end)
+        control.values = values
         settings.checks[option.key] = control
     end
-    button(settings, "Restore defaults", 143, 25, -346, function()
-        db.metrics = metricDefaults(); updateChecks(); applyLayout(); refresh()
+    for index, option in ipairs(metrics) do
+        checkbox(option, db.metrics, (index - 1) % 2, -74 - math.floor((index - 1) / 2) * 27)
+    end
+    local alerts = font(settings, 14, WHITE)
+    alerts:SetPoint("TOPLEFT", 25, -351)
+    alerts:SetText("Harvest alerts")
+    checkbox({key="glow", label="Glow on gathering targets"}, db.harvestAlerts, 0, -371)
+    checkbox({key="sound", label="Ding when in range"}, db.harvestAlerts, 1, -371)
+    button(settings, "Restore defaults", 143, 25, -415, function()
+        for _, option in ipairs(metrics) do db.metrics[option.key] = option.default == true end
+        db.harvestAlerts.glow, db.harvestAlerts.sound = true, true
+        ns.SetHarvestAlerts(db.harvestAlerts)
+        updateChecks(); applyLayout(); refresh()
     end)
-    button(settings, "Done", 143, 286, -346, function() settings:Hide() end)
+    button(settings, "Done", 143, 286, -415, function() settings:Hide() end)
     settings:SetScript("OnShow", updateChecks)
     settings:Hide()
     table.insert(UISpecialFrames, "SimpleFarmSettings")
@@ -866,7 +879,7 @@ local function buildPanel()
             local divider=tally:CreateTexture(nil,"BORDER")
             divider:SetSize(1,15)
             divider:SetPoint("LEFT",x,0)
-            divider:SetColorTexture(.47,.43,.35,.7)
+            divider:SetColorTexture(.64,.44,.21,.85)
         end
         local symbol=tally:CreateTexture(nil,"ARTWORK")
         symbol:SetPoint("LEFT",x+7,0)
@@ -1006,6 +1019,10 @@ events:SetScript("OnEvent", function(self, event, ...)
         for _, option in ipairs(metrics) do
             if db.metrics[option.key] == nil then db.metrics[option.key] = option.default == true end
         end
+        if type(db.harvestAlerts) ~= "table" then db.harvestAlerts = {} end
+        if db.harvestAlerts.glow == nil then db.harvestAlerts.glow = true end
+        if db.harvestAlerts.sound == nil then db.harvestAlerts.sound = true end
+        ns.SetHarvestAlerts(db.harvestAlerts)
         buildPatterns()
         prepareHarvestSpells()
         buildPanel()
@@ -1065,6 +1082,7 @@ SLASH_SIMPLEFARM1 = "/simplefarm"
 SLASH_SIMPLEFARM2 = "/sfarm"
 SlashCmdList.SIMPLEFARM = function(input)
     if db and (input == "explore" or input == "explorer") then ns.Explorer.open()
+    elseif db and (input=="level" or input=="leveling") then ns.Planner.open(db,"level")
     elseif db and input == "map" then ns.Planner.open(db)
     elseif db and input == "session" then ns.Planner.open(db,true)
     elseif db and input == "tracker" then ns.FarmTracker()

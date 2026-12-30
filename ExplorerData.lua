@@ -45,6 +45,8 @@ function E.kill(session, guid)
     observe("target")
     local mob = seen[guid]
     if not mob then return end
+    session.grindKills=session.grindKills or {}
+    session.grindKills[mob.name]=(session.grindKills[mob.name] or 0)+1
     local route = session.route
     if not route or route.gap then return end
     local p = route.points[#route.points]

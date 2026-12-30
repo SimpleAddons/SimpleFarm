@@ -102,7 +102,88 @@ end
 -- profession for brand new characters.
 local raw={key="wild",kind="wild",name="Raw gold"}
 local blank={key="none",kind="none",name="Choose target"}
+-- Classic camp suggestions matched to the local atlas. Zone constraints
+-- prevent a mob's incidental appearances elsewhere from creating false camps.
+-- Individual level bands are Classic estimates; each id must have local
+-- coordinates in the specified zone. See Leveling-Notes.txt for references.
+local camps={
+    {1426,1,2,707}, {1426,3,4,706}, {1438,5,6,2006},
+    {1420,6,7,1535}, {1411,8,9,3113}, {1411,9,10,3114},
+    {1429,8,9,97,116}, {1413,11,12,3265}, {1413,12,13,3381,3266},
+    {1437,20,21,1007}, {1437,21,22,1008}, {1431,23,24,202}, {1431,24,25,531},
+    {1424,23,24,2266,faction="Horde"}, {1424,24,25,2267,faction="Horde"},
+    {1424,26,27,2269,faction="Horde"},
+    {1441,24,25,4094}, {1441,25,26,4093}, {1441,27,28,4095},
+    {1424,30,31,2248}, {1424,31,32,2249}, {1424,32,33,2240}, {1424,33,34,2241},
+    {1443,31,32,4634}, {1443,32,33,4632}, {1445,35,36,4358,4359},
+    {1444,41,42,5253}, {1446,45,45,7805}, {1448,51,52,7092}, {1422,50,52,1791},
+    {1452,54,55,7441}, {1452,57,58,7438}, {1452,56,57,7452},
+    {1452,57,58,7453}, {1452,58,59,7454},
+}
+function P.grindGoal(level,style,faction)
+    local t={key="grind:"..level..":"..style,kind="grind",level=level,keys={},zones={},
+        name="Level "..level.." camps",notes="Darker clusters show more recorded spawns. Check pulls and terrain."}
+    local lo=math.max(1,level-(style=="easy" and 4 or style=="hard" and 1 or 2))
+    local hi=math.min(60,math.max(2,level+(style=="easy" and 0 or style=="hard" and 3 or 1)))
+    if style=="hard" and level>=59 then lo=58 end
+    t.low,t.high=lo,hi
+    local function addMob(id,min,max,zone)
+        local mob=g.mobs[id]
+        if not mob or not mob[1] or mob[1]=="" or mob[1]=="The Abominable Greench" or min<lo or max>hi then return end
+        for z,coords in pairs(mob) do
+            if (not zone or zone==z) and g.maps[z] and type(coords)=="table" and #coords>=4 then
+                local group=t.zones[z] or {}
+                t.zones[z]=group
+                group[#group+1]={mob=mob,id=id,label=mob[1].."  /  Lv "..min.."-"..max,min=min,max=max}
+                t.keys[id]=true
+            end
+        end
+    end
+    local ids={}
+    for id in pairs(g.skinLevels) do ids[#ids+1]=id end
+    table.sort(ids)
+    for _,id in ipairs(ids) do
+        local range=g.skinLevels[id]
+        addMob(id,range[1],range[2])
+    end
+    for _,camp in ipairs(camps) do
+        if not camp.faction or camp.faction==faction then
+            for i=4,#camp do
+                if not g.skinLevels[camp[i]] then addMob(camp[i],camp[2],camp[3],camp[1]) end
+            end
+        end
+    end
+    for _,group in pairs(t.zones) do table.sort(group,function(a,b) return a.id<b.id end) end
+    return t
+end
+
+-- Keep the loop within one dense pocket. Every waypoint is a mapped point.
+local function grindCamp(points)
+    local cells,best,score={},nil,0
+    for _,p in ipairs(points) do
+        local x,y=math.floor(p.x*15),math.floor(p.y*10)
+        for i=x-1,x+1 do for j=y-1,y+1 do
+            local k=i*100+j
+            cells[k]=(cells[k] or 0)+math.min(p.count,4)
+        end end
+    end
+    for _,p in ipairs(points) do
+        local weight=cells[math.floor(p.x*15)*100+math.floor(p.y*10)]
+        p.density=weight
+        if weight>score or (weight==score and best and (p.x<best.x or p.x==best.x and p.y<best.y)) then score,best=weight,p end
+    end
+    local near={}
+    if best then
+        for _,p in ipairs(points) do
+            if ((p.x-best.x)*1.5)^2+(p.y-best.y)^2<=.14^2 then near[#near+1]=p end
+        end
+    end
+    return near,best
+end
+
 function P.resolve(key)
+    local lv,style=(key or ""):match("^grind:(%d+):(%a+)$")
+    if lv then return P.grindGoal(tonumber(lv),style,UnitFactionGroup("player")) end
     if key=="wild" then return raw end
     if key=="none" then return blank end
     local k,n=(key or ""):match("^skill:(%a+):(%d+)$")
@@ -140,7 +221,7 @@ local function circuit(zone,points,goal,mode,limit,prices)
     local total,priced=0,0
     for _,p in ipairs(points) do
         local info=g.types[p.key]
-        local main=(goal.kind=="drop" or goal.kind=="skin") and p.details or info and info[2]==goal.kind and (not goal.keys or goal.keys[p.key])
+        local main=(goal.kind=="drop" or (goal.kind=="skin" or goal.kind=="grind")) and p.details or info and info[2]==goal.kind and (not goal.keys or goal.keys[p.key])
         if goal==blank and info then main=info[2]=="ore" or info[2]=="herb" end
         if main or (mode=="mixed" and not goal.skill and info and (info[2]=="herb" or info[2]=="ore")) then
             local key=math.floor(p.x*21)*32+math.floor(p.y*14)
@@ -155,7 +236,7 @@ local function circuit(zone,points,goal,mode,limit,prices)
             if mode=="market" and v==nil and item then v=price(item) or 0;prices[item]=v end
             v=v or 0
             local weight=1
-            if p.details and mode~="field" and goal.kind~="skin" then
+            if p.details and mode~="field" and goal.kind~="skin" and goal.kind~="grind" then
                 weight=0
                 for mob in pairs(p.details) do weight=math.max(weight,prices.rates[mob] or 0) end
             end
@@ -215,6 +296,21 @@ local function circuit(zone,points,goal,mode,limit,prices)
         end
         if not improved then break end
     end
+    -- Northern Stranglethorn: move the ridge stop to a mapped tiger
+    -- location only after routing, so the rest of the circuit stays intact.
+    if zone==1434 and goal.level and goal.level>=30 and goal.level<=31 then
+        for _,step in ipairs(path) do
+            if math.abs(step.x-.308)<.0001 and math.abs(step.y-.024)<.0001 then
+                for _,spot in ipairs(points) do
+                    if math.abs(spot.x-.310)<.0001 and math.abs(spot.y-.080)<.0001 then
+                        step.x,step.y,step.label=spot.x,spot.y,spot.label
+                        step.details=spot.details
+                        break
+                    end
+                end
+            end
+        end
+    end
     local distance,weight,spots=0,0,0
     for i,p in ipairs(path) do
         distance=distance+length(p,path[i%#path+1],ratio)*h
@@ -240,12 +336,23 @@ local function circuit(zone,points,goal,mode,limit,prices)
     return {zone=zone,path=path,value=value,quotes=quotes,auction=auction,count=total,spots=spots,yards=bounds and distance,score=score,priced=priced}
 end
 
+-- A line between two stops cannot enclose a hunting area.
+local function hasArea(path)
+    if #path<3 then return false end
+    local area=0
+    for i,p in ipairs(path) do
+        local q=path[i%#path+1]
+        area=area+p.x*q.y-p.y*q.x
+    end
+    return math.abs(area)>.000001
+end
+
 function P.rank(goal,opts,here,database)
-    if opts.mode=="gold" and database then return P.wildRoutes(database,opts,here) end
+    if opts.mode=="gold" and not goal.level and database then return P.wildRoutes(database,opts,here) end
     if goal==blank and opts.mode~="mixed" then return {} end
     local list,prices={}, {rates={}}
     local allowed={}
-    if goal.kind=="skin" then
+    if (goal.kind=="skin" or goal.kind=="grind") then
         allowed=goal.zones
     elseif goal.kind=="drop" then
         for _,s in ipairs(g.sources(goal.id)) do
@@ -257,9 +364,10 @@ function P.rank(goal,opts,here,database)
     end
     for z in pairs(allowed) do
         if z~=1414 and z~=1415 and g.maps[z] and (not opts.localOnly or z==here) then
-            local points
-            if goal.kind=="skin" then
+            local points,focus
+            if (goal.kind=="skin" or goal.kind=="grind") then
                 points=g.enemyPoints(z,goal.zones[z])
+                if goal.level then points,focus=grindCamp(points) end
                 for _,p in ipairs(points) do p.label=p.details[next(p.details)] end
             elseif goal.kind=="fish" and goal.skill then
                 local base=g.fishBase[z]
@@ -267,7 +375,7 @@ function P.rank(goal,opts,here,database)
             else
                 points=goal==blank and {} or goal.kind=="drop" and g.dropPoints(z,goal.id) or g.forMap(z,goal.kind)
             end
-            if opts.mode=="mixed" and not goal.skill then
+            if opts.mode=="mixed" and not goal.skill and not goal.level then
                 for _,k in ipairs({"ore","herb"}) do
                     if k~=goal.kind then
                         for _,p in ipairs(g.forMap(z,k)) do points[#points+1]=p end
@@ -275,7 +383,24 @@ function P.rank(goal,opts,here,database)
                 end
             end
             local row=circuit(z,points,goal,opts.mode,opts.stops,prices)
-            if row then
+            if row and (not goal.level or (hasArea(row.path) and #points>=4)) then
+                if goal.level then
+                    row.camp=points
+                    row.focus=focus
+                    row.score=#points
+                    local targets={}
+                    for _,p in ipairs(points) do
+                        for id in pairs(p.details) do targets[id]=(targets[id] or 0)+1 end
+                    end
+                    local top=0
+                    for _,source in ipairs(goal.zones[z]) do
+                        if (targets[source.id] or 0)>top then
+                            top=targets[source.id]
+                            row.prey=source.mob[1]
+                            row.range=source.min.."-"..source.max
+                        end
+                    end
+                end
                 row.name=g.zones[z]
                 if goal.kind=="fish" and goal.skill then
                     row.fishing=math.max(1,g.fishBase[z])
@@ -289,6 +414,7 @@ function P.rank(goal,opts,here,database)
         end
     end
     table.sort(list,function(a,b)
+        if goal.level and a.here~=b.here then return a.here end
         if opts.mode=="market" and (a.quotes>0)~=(b.quotes>0) then return a.quotes>0 end
         if a.score==b.score then return a.name<b.name end
         return a.score>b.score
