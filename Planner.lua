@@ -182,7 +182,7 @@ local function grindCamp(points)
 end
 
 function P.resolve(key)
-    local hunt=(key or ""):match("^hunt:(%d+)$")
+    local hunt=(key or ""):match("^hunt:(%-?%d+)$")
     if hunt then return ns.Hunts.goal(tonumber(hunt)) or blank end
     local lv,style=(key or ""):match("^grind:(%d+):(%a+)$")
     if lv then return P.grindGoal(tonumber(lv),style,UnitFactionGroup("player")) end
@@ -369,7 +369,15 @@ function P.rank(goal,opts,here,database)
             local points,focus
             if (goal.kind=="skin" or goal.kind=="grind") then
                 points=g.enemyPoints(z,goal.zones[z])
-                if goal.level then points,focus=grindCamp(points) end
+                if goal.pool then
+                    points=g.forMap(z,"fish",goal.pool)
+                    for _,p in ipairs(points) do p.details={[goal.pool]=g.types[goal.pool][1]} end
+                end
+                if goal.sweep or goal.pool then
+                    focus=points[1]
+                elseif goal.level then
+                    points,focus=grindCamp(points)
+                end
                 for _,p in ipairs(points) do p.label=p.details[next(p.details)] end
             elseif goal.kind=="fish" and goal.skill then
                 local base=g.fishBase[z]
@@ -386,7 +394,13 @@ function P.rank(goal,opts,here,database)
             end
             local row=circuit(z,points,goal,opts.mode,opts.stops,prices)
             if row and (goal.hunt or not goal.level or (hasArea(row.path) and #points>=4)) then
-                row.smallCamp=goal.hunt and (#points<4 or not hasArea(row.path))
+                if goal.sweep or goal.pool then
+                    row.smallCamp=#row.path<2
+                    row.prey=goal.pool and g.types[goal.pool][1] or goal.zones[z][1].mob[1]
+                    row.range=goal.pool and "" or tostring(goal.zones[z][1].min)
+                else
+                    row.smallCamp=goal.hunt and (#points<4 or not hasArea(row.path))
+                end
                 if goal.level then
                     row.camp=points
                     row.focus=focus

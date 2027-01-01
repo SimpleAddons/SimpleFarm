@@ -48,3 +48,160 @@ Other spawn positions use the installed SimpleFarm atlas. See Atlas-Notices.txt.
 Camp selection uses matched NPC IDs and a cluster of mapped positions.
 Database records may omit sources or reflect sample noise or other patches.
 No drop chances are inferred from spawn counts. No website is queried in game.
+
+0.7.0 - Source guide
+WoW Forever item and NPC records, reviewed by ID.
+https://www.wowhead.com/forever/item=8350
+https://www.wowhead.com/forever/item=6360
+https://www.wowhead.com/forever/item=19808
+https://www.wowhead.com/forever/item=19805
+https://www.wowhead.com/forever/item=19806
+https://www.wowhead.com/forever/item=252886
+https://www.wowhead.com/forever/item=250980
+https://www.wowhead.com/forever/item=252859
+https://www.wowhead.com/forever/item=252866
+https://www.wowhead.com/forever/item=252890
+https://www.wowhead.com/forever/item=7290
+https://www.wowhead.com/forever/item=1404
+https://www.wowhead.com/forever/item=5079
+https://www.wowhead.com/forever/item=20769
+https://www.wowhead.com/forever/item=1935
+https://www.wowhead.com/forever/item=1974
+https://www.wowhead.com/forever/item=9429
+https://www.wowhead.com/forever/item=9423
+https://www.wowhead.com/forever/item=19258
+https://www.wowhead.com/forever/item=19276
+https://www.wowhead.com/forever/item=19227
+https://www.wowhead.com/forever/item=19268
+https://www.wowhead.com/forever/item=13335
+https://www.wowhead.com/forever/item=19902
+https://www.wowhead.com/forever/item=19872
+https://www.wowhead.com/forever/item=7070
+https://www.wowhead.com/forever/item=13926
+https://www.wowhead.com/forever/item=13422
+https://www.wowhead.com/forever/item=6522
+https://www.wowhead.com/forever/item=2555
+https://www.wow-petopia.com/classic/browse.php?id=collector
+https://www.classic-wow.com/database/npc/2850/broken-tooth
+https://www.classic-wow.com/database/npc/5807/the-rake
+https://www.classic-wow.com/database/npc/5828/humar-the-pridelord
+https://www.classic-wow.com/database/npc/5865/dishu
+https://www.classic-wow.com/database/npc/1132/timber
+https://www.classic-wow.com/database/npc/521/lupos
+https://www.classic-wow.com/database/npc/14222/araga
+https://www.classic-wow.com/database/npc/8211/old-cliff-jumper
+https://www.classic-wow.com/database/npc/5356/snarler
+https://www.classic-wow.com/database/npc/10077/deathmaw
+https://www.classic-wow.com/database/npc/3068/mazzranache
+https://www.classic-wow.com/database/npc/10200/rakshiri
+https://www.classic-wow.com/database/npc/14228/giggler
+https://www.classic-wow.com/database/npc/10357/ressan-the-needler
+https://www.classic-wow.com/database/npc/462/vultros
+https://www.classic-wow.com/database/npc/2175/shadowclaw
+https://www.classic-wow.com/database/npc/14232/dart
+https://www.classic-wow.com/database/npc/5937/vile-sting
+https://www.classic-wow.com/database/npc/10356/bayne
+https://www.classic-wow.com/database/npc/8300/ravage
+https://www.classic-wow.com/database/npc/14268/lord-condar
+https://www.classic-wow.com/database/npc/14280/big-samras
+https://www.classic-wow.com/database/npc/8213/ironback
+https://www.classic-wow.com/database/npc/5846/dark-iron-taskmaster
+https://www.classic-wow.com/database/npc/7153/deadwood-warrior
+https://www.classic-wow.com/database/npc/7440/winterfall-den-watcher
+https://www.classic-wow.com/database/npc/2779/prince-nazjak
+https://www.classic-wow.com/database/npc/690/cold-eye-basilisk
+https://www.classic-wow.com/database/npc/4388/young-murk-thresher
+https://www.classic-wow.com/database/npc/79/narg-the-taskmaster
+Search loops join reported sightings and do not predict movement or respawn times.
+Additional Classic hunter targets and sighting records
+https://www.wow-petopia.com/classic/browse.php?id=rare
+https://www.wowhead.com/forever/npc=2779/prince-nazjak
+https://www.classic-wow.com/database/npc/471
+https://www.classic-wow.com/database/npc/574
+https://www.classic-wow.com/database/npc/616
+https://www.classic-wow.com/database/npc/1112
+https://www.classic-wow.com/database/npc/1130
+https://www.classic-wow.com/database/npc/1140
+https://www.classic-wow.com/database/npc/2172
+https://www.classic-wow.com/database/npc/2476
+https://www.classic-wow.com/database/npc/2753
+https://www.classic-wow.com/database/npc/2931
+https://www.classic-wow.com/database/npc/3581
+https://www.classic-wow.com/database/npc/4380
+https://www.classic-wow.com/database/npc/5349
+https://www.classic-wow.com/database/npc/5352
+https://www.classic-wow.com/database/npc/5823
+https://www.classic-wow.com/database/npc/5829
+https://www.classic-wow.com/database/npc/5834
+https://www.classic-wow.com/database/npc/5842
+https://www.classic-wow.com/database/npc/6585
+https://www.classic-wow.com/database/npc/8207
+https://www.classic-wow.com/database/npc/8208
+https://www.classic-wow.com/database/npc/8277
+https://www.classic-wow.com/database/npc/8299
+https://www.classic-wow.com/database/npc/8301
+https://www.classic-wow.com/database/npc/8303
+https://www.classic-wow.com/database/npc/10359
+https://www.classic-wow.com/database/npc/10644
+https://www.classic-wow.com/database/npc/12037
+https://www.classic-wow.com/database/npc/12431
+https://www.classic-wow.com/database/npc/12432
+https://www.classic-wow.com/database/npc/12433
+https://www.classic-wow.com/database/npc/14223
+https://www.classic-wow.com/database/npc/14232
+https://www.classic-wow.com/database/npc/14233
+https://www.classic-wow.com/database/npc/14234
+https://www.classic-wow.com/database/npc/14266
+https://www.classic-wow.com/database/npc/14279
+https://www.classic-wow.com/database/npc/14339
+https://www.classic-wow.com/database/npc/14343
+https://www.classic-wow.com/database/npc/14344
+https://www.classic-wow.com/database/npc/14430
+https://www.classic-wow.com/database/npc/14472
+https://www.classic-wow.com/database/npc/14476
+https://www.classic-wow.com/database/npc/14491
+
+Using the guide in 0.7.0
+------------------------
+Pet includes Hunter Pet and Companion Pet. Target a tracked hunter beast to
+record a sighting. Sighting counts do not imply successful tames. Blind Hunter
+is in Razorfen Kraul. Check your character's level and Beast Lore before taming.
+Mount lists boss and instance. Attempt counts reflect credited target kills,
+not instance resets. There is no account-wide lockout or guaranteed drop timer.
+Fishing counts recognized fishing casts and target loot while tracking.
+School pins come from the fishing atlas. Open-water catches list zones.
+Oozing Bags and Big-mouth Clams count when looted, independently of rewards.
+Search loops join reported locations. Single sites use pins. Check terrain,
+underwater access and caves. Source examples for shared drops are partial.
+
+Forever item cross-checks
+https://www.classic-wow.com/database/item/8350/the-1-ring
+https://www.classic-wow.com/database/item/6360/steelscale-crushfish
+https://www.classic-wow.com/database/item/19808/rockhide-strongfish
+https://www.classic-wow.com/database/item/19805/keefer-s-angelfish
+https://www.classic-wow.com/database/item/19806/dezian-queenfish
+https://www.classic-wow.com/database/item/252886/pattern-blue-suede-belt
+https://www.classic-wow.com/database/item/250980/recipe-superior-spellblasting-potion
+https://www.classic-wow.com/database/item/252859/pattern-blue-suede-shoes
+https://www.classic-wow.com/database/item/252866/pattern-blue-suede-gloves
+https://www.classic-wow.com/database/item/252890/pattern-blue-suede-hat
+https://www.classic-wow.com/database/item/7290/pattern-red-whelp-gloves
+https://www.classic-wow.com/database/item/1404/tidal-charm
+https://www.classic-wow.com/database/item/5079/cold-basilisk-eye
+https://www.classic-wow.com/database/item/20769/disgusting-oozeling
+https://www.classic-wow.com/database/item/1935/assassin-s-blade
+https://www.classic-wow.com/database/item/1974/mindthrust-bracers
+https://www.classic-wow.com/database/item/9429/miner-s-hat-of-the-deep
+https://www.classic-wow.com/database/item/9423/the-jackhammer
+https://www.classic-wow.com/database/item/19258/ace-of-warlords
+https://www.classic-wow.com/database/item/19276/ace-of-portals
+https://www.classic-wow.com/database/item/19227/ace-of-beasts
+https://www.classic-wow.com/database/item/19268/ace-of-elementals
+https://www.classic-wow.com/database/item/13335/deathcharger-s-reins
+https://www.classic-wow.com/database/item/19902/swift-zulian-tiger
+https://www.classic-wow.com/database/item/19872/swift-razzashi-raptor
+https://www.classic-wow.com/database/item/7070/elemental-water
+https://www.classic-wow.com/database/item/13926/golden-pearl
+https://www.classic-wow.com/database/item/13422/stonescale-eel
+https://www.classic-wow.com/database/item/6522/deviate-fish
+https://www.classic-wow.com/database/item/2555/recipe-swiftness-potion

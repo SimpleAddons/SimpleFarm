@@ -184,10 +184,10 @@ local function renderMap()
         for _,v in ipairs(group) do v:Hide() end
     end
     if r and r.camp then
-        F.mapTitle:SetText(("Camp center   %.1f, %.1f"):format(r.focus.x*100,r.focus.y*100))
-        if cfg.heat and not cfg.clean and not r.smallCamp then campArea(chart,r,w,h) end
+        F.mapTitle:SetText(((goal.pool and "School" or goal.sweep and "Sighting" or "Camp center").."   %.1f, %.1f"):format(r.focus.x*100,r.focus.y*100))
+        if cfg.heat and not cfg.clean and not r.smallCamp and not goal.sweep and not goal.pool then campArea(chart,r,w,h) end
     end
-    local heat=r and r.camp and not r.smallCamp and cfg.heat and not cfg.clean
+    local heat=r and r.camp and not goal.sweep and not goal.pool and not r.smallCamp and cfg.heat and not cfg.clean
     if E.guide and r and E.guide.original==r.path then
         E.guide.heat=heat
         E.guide.intensity=cfg.intensity
@@ -261,7 +261,7 @@ local function renderMap()
             line:SetEndPoint("TOPLEFT",chart,q.x*w,-q.y*h)
             line:Show()
         end
-        if cfg.heat and not cfg.clean and (not goal.level or r.smallCamp) then
+        if cfg.heat and not cfg.clean and (not goal.level or r.smallCamp or goal.sweep or goal.pool) then
             local glow=chart.glows[i] or icon(chart,"Interface\\AddOns\\SimpleFarm\\Media\\ExplorerAura.tga",0,0,60)
             chart.glows[i]=glow
             glow:ClearAllPoints()
@@ -446,6 +446,11 @@ local function showZone(row)
     if row and goal.hunt then
         lines[4]=row.smallCamp and "Small camp: spawn pins only" or "Mapped spawns, check terrain."
         lines[5]="Reported source, odds unknown"
+    end
+    if row and (goal.sweep or goal.pool) then
+        lines[2]=#row.camp..(goal.pool and " school locations" or " sighting areas")
+        lines[4]=row.smallCamp and "Check the marked spot" or "Suggested search loop"
+        lines[5]=goal.pool and "Check for active pools" or "Check terrain between pins"
     end
     if row and row.field then
         lines[1]=#path.." stops  /  "..(row.personal and "Your trail" or "Enemy camps")
@@ -707,9 +712,9 @@ local function buildLeveling()
         cfg.layers.target=true
         cfg.minimap=true
         P.updateMini()
-        cfg.heat,cfg.route,cfg.clean=true,loop,false
+        cfg.heat,cfg.route,cfg.clean=true,loop or (hunt and (hunt.sweep or hunt.pool) and not r.smallCamp) or false,false
         F.layers.heat:SetChecked(true)
-        F.layers.route:SetChecked(loop)
+        F.layers.route:SetChecked(cfg.route)
         F.clean:SetText("Hide overlays")
         for _,pair in ipairs(modes) do active(F.modes[pair[1]],pair[1]==cfg.mode,pair[2]) end
         F.modeNote:SetText(hunt and (hunt.name..(r.smallCamp and "   /   Spawn pins only" or "")) or "Amber shows the hunting area. Turn on Show route to see the loop.")

@@ -2,9 +2,14 @@
 
 **Pick a farm, follow a loop, and see what you brought home.** SimpleFarm is a standalone farming planner and session tracker for World of Warcraft Forever. It works from your first run and uses your own results to help you choose where to go next.
 
-## SimpleFarm v0.6.0
+## SimpleFarm v0.7.0
 
-- Open **Rare Drops** to browse 220 items. Search by item, enemy or zone, filter by level and price, and track kills, loot and time across sessions.
+- Open **Rare Drops** to browse 316 targets. Search by name, source, zone or ID.
+- Choose **Pet** and search **Hunter Pet** for 66 beasts. Target one during a tracked hunt to log a sighting. Companion pets have their own label.
+- Choose **Mount** for Deathcharger's Reins and the two Zul'Gurub mounts. Select an entry for the boss and instance. Use **Track hunt** to record credited kills and loot.
+- Choose **Fishing** for The 1 Ring, contest fish and other catches. Preview schools for Deviate Fish and Stonescale Eel. Open-water catches list reported waters.
+- Search loops connect reported locations. A single location gets a pin. Check terrain and current spawns as you go.
+- Track Oozing Bags or Big-mouth Clams separately from the pet or pearl inside. See Drop-Sources.txt for data sources and tracking limits.
 - Preview camps with heat maps or spawn pins. Start a loop where there are enough mapped stops. Your current zone comes first, then camps rank by spawn density. Drop odds vary.
 - Open **Map > AH value > Scan full AH** at the Auction House to compare priced farm targets in one scan. Watch the progress bar, filter by category and choose **Plan farm**. Route totals assume one item per priced stop before fees.
 - Right-click a numbered stop in Edit mode to delete it. **Undo last** removes the newest stop. **Clear map** ends navigation and removes overlays while preserving saved routes.

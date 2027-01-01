@@ -1049,7 +1049,13 @@ events:SetScript("OnEvent", function(self, event, ...)
     elseif event == "PLAYER_XP_UPDATE" or event == "PLAYER_LEVEL_UP" then
         updateXP(); refresh()
     elseif db.session.started then
-        if event == "UNIT_SPELLCAST_SUCCEEDED" then recordHarvest(...)
+        if event == "UNIT_SPELLCAST_SUCCEEDED" then
+            local spell=select(3,...)
+            if readable(a) and readable(spell) then ns.Hunts.cast(a,spell) end
+            recordHarvest(...)
+        elseif event == "PLAYER_TARGET_CHANGED" then
+            local guid=safe(UnitGUID,"target")
+            if readable(guid) then ns.Hunts.sighting(guid) end
         elseif event == "LOOT_READY" or event == "LOOT_OPENED" then
             ns.Explorer.fishingUntil = safe(IsFishingLoot) and (GetTime()+2) or nil
             captureChestSlots()
@@ -1081,7 +1087,7 @@ events:SetScript("OnEvent", function(self, event, ...)
 end)
 
 events:RegisterEvent("ADDON_LOADED")
-for _, event in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "AUCTION_HOUSE_CLOSED", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "PARTY_KILL",
+for _, event in ipairs({"PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "AUCTION_HOUSE_CLOSED", "PLAYER_XP_UPDATE", "PLAYER_LEVEL_UP", "PARTY_KILL", "PLAYER_TARGET_CHANGED",
     "CHAT_MSG_LOOT", "CHAT_MSG_MONEY", "ITEM_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED", "UNIT_SPELLCAST_SUCCEEDED", "LOOT_READY", "LOOT_OPENED", "LOOT_SLOT_CLEARED", "LOOT_CLOSED",
     "ZONE_CHANGED", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED_INDOORS"}) do
     pcall(events.RegisterEvent, events, event)

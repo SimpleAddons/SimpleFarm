@@ -2,7 +2,7 @@
 ## Title: SimpleFarm
 ## Notes: Find leveling camps, follow farming routes, get gathering alerts and compare XP, loot and gold per hour.
 ## Author: SimpleAddons
-## Version: 0.6.0
+## Version: 0.7.0
 ## SavedVariablesPerCharacter: SimpleFarmDB
 Ledger.lua
 Routes.lua
@@ -23,6 +23,7 @@ FarmGuide.lua
 Planner.lua
 FarmTrim.lua
 RareData.lua
+HuntSources.lua
 RareDrops.lua
 FarmDesk.lua
 HarvestAlerts.lua
