@@ -2,6 +2,15 @@
 
 **Pick a farm, follow a loop, and see what you brought home.** SimpleFarm is a standalone farming planner and session tracker for World of Warcraft Forever. It works from your first run and uses your own results to help you choose where to go next.
 
+## SimpleFarm v0.6.0
+
+- Open **Rare Drops** to browse 220 items. Search by item, enemy or zone, filter by level and price, and track kills, loot and time across sessions.
+- Preview camps with heat maps or spawn pins. Start a loop where there are enough mapped stops. Your current zone comes first, then camps rank by spawn density. Drop odds vary.
+- Open **Map > AH value > Scan full AH** at the Auction House to compare priced farm targets in one scan. Watch the progress bar, filter by category and choose **Plan farm**. Route totals assume one item per priced stop before fees.
+- Right-click a numbered stop in Edit mode to delete it. **Undo last** removes the newest stop. **Clear map** ends navigation and removes overlays while preserving saved routes.
+- Find saved loops under **History > Routes**. Favorites stays on the main bar.
+- Item names use rarity colors. Rare Drops now uses a separate item tooltip to avoid a crash with Auctionator.
+
 ## Where should I grind at my level?
 
 Type **/sfarm level** to see recommended hunting areas for levels 1 to 60. Pick **Easier**, **Near level** or **Higher** to match your pace. Each card shows the zone, target mob, level range and coordinates. Your current zone gets first consideration.
@@ -47,7 +56,7 @@ For rare drops, hover over a stop to see possible enemies and the available drop
 ## Keep the routes you like
 
 - Click **Favorite** beside **Forward** to save a suggested or edited loop. Open **Favorites** to load it again.
-- Open **Routes** for saved loops, the current trail and recorded runs. Use **+ Fav** to keep a copy of a trail.
+- Open **History > Routes** for saved loops, the current trail and recorded runs. Use **+ Fav** to keep a copy of a trail.
 - Click **Rename**, enter a name such as *Winterspring - Black Lotus*, and press Enter. To remove one trail, click **Delete** and then **Confirm**. Earnings stay in History.
 
 ## Track a session without a route

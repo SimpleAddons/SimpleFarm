@@ -1,0 +1,50 @@
+SimpleFarm - Rare Drops
+=======================
+Open Rare Drops in the planner. Search a name, map, enemy, or item ID.
+Epic covers the level-60 era world-drop equipment shortlist plus a tradeable
+quest component. Epic crafting plans are in Recipe. Fixed raid sets, crafted
+gear and rewards are outside the world-drop selection.
+
+Check AH requests one selected item at an open Auction House. Estimates use
+SimpleFarm's own recent typical listing prices. A positive minimum gold filter
+requires a known price. Clear it to include unpriced items. Listing prices
+cannot predict sales or gold/hour.
+
+Choose Heat map to preview a camp or Start loop for directions and recording.
+Pins marks a small camp where the mapped spawns cannot support a loop.
+Dungeon and raid notes do not create paths through instances. Guide lines
+connect observed locations directly and cannot check pathing or live spawns.
+My zone and enemy level filters apply to mapped outdoor targets.
+Track hunt follows one item across sessions on this character. Pause the
+session to pause the timer. Stop tracking leaves the ordinary session running.
+Kills are credited player/pet kills of mapped source NPC IDs. Loot counts
+tracked items received through personal loot chat. These counts cannot prove
+which particular enemy dropped an item.
+
+Research and scope
+------------------
+Item names and categories were cross-checked using the Classic item index
+https://github.com/nexus-devs/wow-classic-items
+and ClassicDB weapon, armor and recipe lists (https://classicdb.ch/?items=2
+and https://classicdb.ch/?items=4). Epic candidates use the level-60-era
+bind-on-equip rare-drop classification. The Classic catalog is a starting
+point, not a complete server loot table.
+
+NPC IDs, enemy levels and source names are factual lookups from the WoW
+Forever database at https://www.classic-wow.com/database/item/<item ID>/
+using the item IDs in RareData.lua. Example records:
+https://www.classic-wow.com/database/item/14551/edgemasters-handguards
+https://www.classic-wow.com/database/item/2244/krol-blade
+https://www.classic-wow.com/database/item/16252/formula-enchant-weapon-crusader
+https://www.classic-wow.com/database/item/13495/recipe-greater-frost-protection-potion
+https://www.classic-wow.com/database/item/18665/the-eye-of-shadow
+https://www.classic-wow.com/database/item/8494/parrot-cage-hyacinth-macaw
+NPC map lookups supplement the atlas for 4494, 9451, 1812 and 1813:
+https://www.classic-wow.com/database/npc/4494/scarlet-spellbinder
+https://www.classic-wow.com/database/npc/9451/scarlet-archmage
+https://www.classic-wow.com/database/npc/1812/rotting-behemoth
+https://www.classic-wow.com/database/npc/1813/decaying-horror
+Other spawn positions use the installed SimpleFarm atlas. See Atlas-Notices.txt.
+Camp selection uses matched NPC IDs and a cluster of mapped positions.
+Database records may omit sources or reflect sample noise or other patches.
+No drop chances are inferred from spawn counts. No website is queried in game.

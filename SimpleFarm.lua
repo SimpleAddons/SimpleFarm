@@ -282,6 +282,7 @@ local function receiveLoot(message, line)
     local key, item, quantity = lootItem(message)
     if not key or not uniqueLine(line) then return end
     local session = db.session
+    ns.Hunts.loot(item.id,quantity)
     local entry = ns.AddItem(session, key, item, quantity)
     ns.SampleRoute(session, GetTime(), false, quantity, nil, nil, nil, key)
     if not itemDetails(entry) then queueItem(key, entry) end
@@ -839,16 +840,16 @@ local function buildPanel()
                 ids[#ids+1] = entry.id
             end
         end
-        ns.Market.scan(ids, function(busy, message)
-            panel.scan:SetText(busy and "Stop scan" or "Scan loot")
-            panel.scanStatus:SetText(message)
-            if not busy then refreshItemPrices(); refresh() end
+        ns.Market.scan(ids, function()
+            refreshItemPrices()
+            refresh()
         end)
     end)
     panel.scanStatus = font(panel.pages, 10, MUTED)
     panel.scanStatus:SetPoint("LEFT", 134, 0)
     panel.scanStatus:SetWidth(134)
     panel.scanStatus:SetWordWrap(false)
+    ns.Market.bindProgress(panel.scan, panel.scanStatus, "Scan loot")
 
     panel.recordRows = {}
     for index, info in ipairs({
@@ -902,6 +903,7 @@ local function buildPanel()
     panel.compactStart = button(compact, "Start", 120, 0, -72, toggleSession)
     button(compact, "Save & reset", 128, 126, -72, function() reset() end)
     button(compact, "Route map", 122, 260, -72, function() ns.Planner.open(db) end)
+    ns.Hunts.attach(panel)
     buildSettings()
     panel:SetScript("OnShow", refresh)
     panel:SetScript("OnHide", function() settings:Hide() end)
@@ -980,6 +982,7 @@ events:SetScript("OnUpdate", function(_, elapsed)
     if not db then return end
     clock = clock + elapsed
     if clock < 1 then return end
+    ns.Hunts.tick(clock)
     priceClock = priceClock + clock
     clock = 0
     if priceClock >= 30 then
@@ -999,6 +1002,7 @@ events:SetScript("OnEvent", function(self, event, ...)
         SimpleFarmDB = SimpleFarmDB or {}
         db = SimpleFarmDB
         ns.Market.init(db)
+        ns.Hunts.init(db)
         ns.Explorer.init(db)
         ns.Gathering.init(db)
         db.history, db.records = db.history or {}, db.records or {}
@@ -1036,7 +1040,11 @@ events:SetScript("OnEvent", function(self, event, ...)
     elseif event == "PLAYER_ENTERING_WORLD" then lastXP = xpSnapshot(); updateLocation(GetTime()); if db.session.started then ns.Route(db.session).gap = true; ns.SampleRoute(db.session, GetTime(), true) end
     elseif event == "ITEM_DATA_LOAD_RESULT" or event == "GET_ITEM_INFO_RECEIVED" then
         local id = numeric(a)
-        if id then resolveItems(id); refresh() end
+        if id then
+            if ns.Hunts.itemLoaded and b~=false then ns.Hunts.itemLoaded(id) end
+            resolveItems(id)
+            refresh()
+        end
     elseif event == "AUCTION_HOUSE_CLOSED" then refreshItemPrices(); refresh()
     elseif event == "PLAYER_XP_UPDATE" or event == "PLAYER_LEVEL_UP" then
         updateXP(); refresh()
@@ -1062,6 +1070,7 @@ events:SetScript("OnEvent", function(self, event, ...)
                 and (a == safe(UnitGUID, "player") or a == safe(UnitGUID, "pet")) then
                 db.session.kills = db.session.kills + 1
                 ns.SampleRoute(db.session, GetTime(), false, nil, nil, 1)
+                ns.Hunts.kill(b)
                 ns.Explorer.kill(db.session, b)
             end
         elseif event == "ZONE_CHANGED" or event == "ZONE_CHANGED_NEW_AREA" or event == "ZONE_CHANGED_INDOORS" then

@@ -182,6 +182,8 @@ local function grindCamp(points)
 end
 
 function P.resolve(key)
+    local hunt=(key or ""):match("^hunt:(%d+)$")
+    if hunt then return ns.Hunts.goal(tonumber(hunt)) or blank end
     local lv,style=(key or ""):match("^grind:(%d+):(%a+)$")
     if lv then return P.grindGoal(tonumber(lv),style,UnitFactionGroup("player")) end
     if key=="wild" then return raw end
@@ -233,7 +235,7 @@ local function circuit(zone,points,goal,mode,limit,prices)
             end
             local item=info and info[3] or goal.id
             local v=prices[item]
-            if mode=="market" and v==nil and item then v=price(item) or 0;prices[item]=v end
+            if mode=="market" and v==nil and item then v=ns.Market.price(item) or 0;prices[item]=v end
             v=v or 0
             local weight=1
             if p.details and mode~="field" and goal.kind~="skin" and goal.kind~="grind" then
@@ -322,11 +324,11 @@ local function circuit(zone,points,goal,mode,limit,prices)
     local value,quotes,auction=0,0,0
     if mode=="market" then
         for _,p in ipairs(path) do
-            local amount,source=P.quote(p.item or goal.id)
+            local amount=ns.Market.price(p.item or goal.id)
             if amount then
                 quotes=quotes+1
                 value=value+amount
-                if source=="AH" then auction=auction+1 end
+                auction=auction+1
             end
         end
         if quotes>0 then score=value/(300+distance+60*#path) end
@@ -383,7 +385,8 @@ function P.rank(goal,opts,here,database)
                 end
             end
             local row=circuit(z,points,goal,opts.mode,opts.stops,prices)
-            if row and (not goal.level or (hasArea(row.path) and #points>=4)) then
+            if row and (goal.hunt or not goal.level or (hasArea(row.path) and #points>=4)) then
+                row.smallCamp=goal.hunt and (#points<4 or not hasArea(row.path))
                 if goal.level then
                     row.camp=points
                     row.focus=focus

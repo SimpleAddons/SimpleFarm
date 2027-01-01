@@ -91,11 +91,11 @@ local function chartHover(chart)
         if chosen.camp and not cfg.route then break end
         local dx,dy=x-p.x*w,y-p.y*h
         local d=dx*dx+dy*dy
-        if cfg.route and d<144 then
+        if cfg.route and not chosen.smallCamp and d<144 then
             title,detail="Stop "..i.."  /  "..p.label,chart.steps[i].detail
             break
         end
-        if not title and not chosen.camp and cfg.heat and not cfg.clean and d<(20+math.min(24,(p.qty or 1)*2))^2 then
+        if not title and (not chosen.camp or chosen.smallCamp) and cfg.heat and not cfg.clean and d<(20+math.min(24,(p.qty or 1)*2))^2 then
             title,detail=p.label,(p.qty or 1).." mapped spots near stop "..i
         end
     end
@@ -185,9 +185,9 @@ local function renderMap()
     end
     if r and r.camp then
         F.mapTitle:SetText(("Camp center   %.1f, %.1f"):format(r.focus.x*100,r.focus.y*100))
-        if cfg.heat and not cfg.clean then campArea(chart,r,w,h) end
+        if cfg.heat and not cfg.clean and not r.smallCamp then campArea(chart,r,w,h) end
     end
-    local heat=r and r.camp and cfg.heat and not cfg.clean
+    local heat=r and r.camp and not r.smallCamp and cfg.heat and not cfg.clean
     if E.guide and r and E.guide.original==r.path then
         E.guide.heat=heat
         E.guide.intensity=cfg.intensity
@@ -200,7 +200,7 @@ local function renderMap()
     chart.visiblePins=0
     local n=0
     local layers=cfg.layers
-    if not cfg.clean and not (r and r.camp) then
+    if not F.blankMap and not cfg.clean and not (r and r.camp) then
         local enabled={}
         local onlyTarget=layers.target and goal.keys and not layers[goal.kind]
         for k,v in pairs(layers) do if v then enabled[k]=true end end
@@ -252,7 +252,7 @@ local function renderMap()
     local path=r.path
     for i,p in ipairs(path) do
         local q=path[i%#path+1]
-        if (cfg.route) and #path>1 then
+        if cfg.route and not r.smallCamp and #path>1 then
             local line=chart.lines[i] or chart:CreateLine(nil,"OVERLAY")
             chart.lines[i]=line
             line:SetThickness(3)
@@ -261,7 +261,7 @@ local function renderMap()
             line:SetEndPoint("TOPLEFT",chart,q.x*w,-q.y*h)
             line:Show()
         end
-        if cfg.heat and not cfg.clean and not goal.level then
+        if cfg.heat and not cfg.clean and (not goal.level or r.smallCamp) then
             local glow=chart.glows[i] or icon(chart,"Interface\\AddOns\\SimpleFarm\\Media\\ExplorerAura.tga",0,0,60)
             chart.glows[i]=glow
             glow:ClearAllPoints()
@@ -271,7 +271,7 @@ local function renderMap()
             glow:SetVertexColor(1,.24,.03,cfg.intensity/100)
             glow:Show()
         end
-        if cfg.route then
+        if cfg.route and not r.smallCamp then
             local step=chart.steps[i]
             if not step then
                 step=CreateFrame("Frame",nil,chart)
@@ -343,6 +343,9 @@ local function updateStats()
 end
 
 local function showTab(session)
+    local drops=session=="drops"
+    F.dropView:SetShown(drops)
+    active(F.dropTab,drops,"Rare Drops")
     local leveling=session=="level"
     F.levelView:SetShown(leveling)
     F.sessionView:SetShown(session==true)
@@ -358,7 +361,7 @@ local function setEdit(on)
     editing=on
     if on then cfg.route=true;F.layers.route:SetChecked(true) end
     F.edit:SetText(on and "Done" or "Edit")
-    F.modeNote:SetText(on and "Click to add a stop. Right-click to undo. Save your loop before changing targets." or "Ready to follow or save.")
+    F.modeNote:SetText(on and "Left-click to add. Right-click a stop to delete it. Right-click empty space to undo." or "Ready to follow or save.")
 end
 
 local function savedLoop(row)
@@ -379,7 +382,7 @@ end
 local function updateFavorite()
     local saved=savedLoop(chosen)
     F.save:SetText(saved and "Saved" or "Favorite")
-    F.save:SetEnabled(chosen and #chosen.path>=2 and not saved or false)
+    F.save:SetEnabled(chosen and not chosen.smallCamp and #chosen.path>=2 and not saved or false)
 end
 
 function P.refreshGuideButtons()
@@ -389,20 +392,27 @@ end
 
 local function showZone(row)
     chosen=row
+    if row and not row.manual then F.blankMap=nil end
+    F.clean:SetText((F.blankMap or cfg.clean) and "Show overlays" or "Hide overlays")
     for _,b in ipairs(F.areas) do
         if b.row then
             active(b,b.row==row,b.row.name..(b.row.here and "  *" or ""))
         end
     end
     local path=row and row.path or {}
-    F.start:SetEnabled(#path>=2)
+    F.start:SetEnabled(#path>=2 and not row.smallCamp)
     P.refreshGuideButtons()
     updateFavorite()
     F.edit:SetEnabled(row~=nil)
+    F.undo:SetEnabled(row~=nil and #path>0)
     local lines={"","","","","",""}
     if row then
         local rate,units,runs=P.history(db,row.zone,goal)
-        lines[1]=#path.." stops   /   "..row.count.." mapped spots"
+        if row.manual then
+            lines[1]=#path==1 and "1 custom stop" or #path.." custom stops"
+        else
+            lines[1]=#path.." stops   /   "..row.count.." mapped spots"
+        end
         lines[2]=row.yards and ("~%d yd straight-line loop"):format(row.yards) or "Distance unavailable"
         lines[3]=row.here and "In your current zone" or "Travel to "..row.name
         lines[4]=rate and (money(rate).."/hr  •  "..runs.." past runs") or "No matching run history"
@@ -417,7 +427,7 @@ local function showZone(row)
             end
         elseif cfg.mode=="market" and row.quotes then
             lines[5]=row.quotes>0 and money(row.value).." / sample loop" or "No cached prices"
-            lines[6]=row.quotes>0 and row.auction.." AH, "..(row.quotes-row.auction).." vendor stops" or "Click Gold to scan"
+            lines[6]=row.quotes>0 and row.auction.." of "..#path.." stops priced on AH" or "Open AH value to scan"
         else lines[6]="Possible spawns" end
     else lines[1]="No mapped locations";lines[2]="Try another target or zone." end
     if row and row.fishing then
@@ -430,8 +440,12 @@ local function showZone(row)
     if row and row.camp then
         lines[1]=row.prey
         lines[2]="Level "..row.range.."   /   "..#row.camp.." cells"
-        lines[4]="Check for players and elites."
+        lines[4]=row.smallCamp and "Small camp: check pins." or "Check for players and elites."
         lines[5],lines[6]="",""
+    end
+    if row and goal.hunt then
+        lines[4]=row.smallCamp and "Small camp: spawn pins only" or "Mapped spawns, check terrain."
+        lines[5]="Reported source, odds unknown"
     end
     if row and row.field then
         lines[1]=#path.." stops  /  "..(row.personal and "Your trail" or "Enemy camps")
@@ -441,9 +455,9 @@ local function showZone(row)
     end
     for i,t in ipairs(F.details) do t:SetText(lines[i]) end
     F.emptyMap:SetText(goal.kind=="none" and cfg.mode~="mixed" and "Choose a target or select Mixed for herbs and ore." or "No route here. Try a different zone or target.")
-    F.emptyMap:SetShown(not row)
+    F.emptyMap:SetShown(not row and not F.blankMap)
     F.edit.note="Edit stops"
-    F.edit.detail="Click on the map to add a stop. Right-click to undo."
+    F.edit.detail="Left-click to add. Right-click a numbered stop to delete it or empty space to undo."
     F.start.note="Start route"
     F.start.detail="A loop needs at least two stops. You can hide all layers and still follow it."
     renderMap()
@@ -461,7 +475,7 @@ local function showPage(index)
         if r then
             b.note=r.name
             b.detail=r.camp and r.prey.."   /   Level "..r.range or r.count.." mapped locations. Ranked by density and loop length."
-            b.sub:SetText(r.camp and (r.range.."  /  "..r.prey) or r.field and (r.cashRate and money(r.cashRate).."/hr looted" or "Enemy density estimate") or cfg.mode=="market" and r.value and r.value>0 and money(r.value).." / sample loop" or (r.here and "Nearby  •  " or "")..#r.path.." stops  /  "..r.spots.." spots")
+            b.sub:SetText(r.camp and (r.range.."  /  "..r.prey) or r.field and (r.cashRate and money(r.cashRate).."/hr looted" or "Enemy density estimate") or cfg.mode=="market" and r.value and r.value>0 and money(r.value).." / sample loop" or cfg.mode=="market" and "No AH price" or (r.here and "Nearby  •  " or "")..#r.path.." stops  /  "..r.spots.." spots")
         end
     end
     local y=42+math.min(4,math.max(0,#results-(zonePage-1)*4))*49
@@ -479,17 +493,18 @@ end
 
 local function targetControl()
     local empty=goal.kind=="none"
-    F.target:SetText(empty and "Choose target  >" or goal.name.."  >")
+    F.target:SetText(empty and "Choose target  >" or goal.hunt and "Rare drop  >" or goal.name.."  >")
     F.target.note=goal.name
     F.target.detail=goal.notes or "Click to search materials, recipes and loot."
     F.clearTarget:SetShown(not empty)
     F.layers.target:SetEnabled(not empty)
     F.layers.target:SetChecked(not empty and cfg.layers.target or false)
     F.category:SetText(empty and (cfg.mode=="mixed" and "Herbs + ore" or "No target selected")
-        or goal.level and "Mob grinding" or goal.skill and "Leveling   /   "..goal.skill or P.professions[goal.kind])
+        or goal.hunt and "Rare drop" or goal.level and "Mob grinding" or goal.skill and "Leveling   /   "..goal.skill or P.professions[goal.kind])
 end
 
 local function rank(key,prefer)
+    F.blankMap=nil
     if editing then setEdit(false) end
     if goal and goal.level and not (key or ""):match("^grind:") and F.beforeLevel then
         cfg.route,cfg.heat,cfg.clean,cfg.layers.target=unpack(F.beforeLevel,1,4)
@@ -511,13 +526,13 @@ local function rank(key,prefer)
     for _,pair in ipairs(modes) do active(F.modes[pair[1]],cfg.mode==pair[1],pair[2]) end
     F.count:SetText("Up to "..cfg.stops.." stops")
     F.scope:SetText(cfg.localOnly and "Current zone" or "All zones")
-    F.modeNote:SetText(cfg.mode=="custom" and "Click Edit to add stops, right-click to undo. Save your route with Favorite." or cfg.mode=="market" and "AH prices favor valuable stops. Missing prices use mapped density." or
+    F.modeNote:SetText(cfg.mode=="custom" and "Click Edit to add stops, right-click to undo. Save your route with Favorite." or cfg.mode=="market" and "AH value compares one item per stop. Reopen it to scan or change targets." or
         cfg.mode=="mixed" and "Target plus nearby herbs and ore. Check your gathering skills." or
         "Dense stops and short loops rank first. Lines show direct bearings. Adjust for terrain.")
     if goal.kind=="wild" then
         F.category:SetText("Looted coins")
         F.modeNote:SetText("Gold ranks your coin loot per hour. Unmeasured zones use mapped cloth-dropping enemies as a camp density estimate.")
-    elseif goal.kind=="none" then
+    elseif goal.kind=="none" and cfg.mode~="market" then
         F.modeNote:SetText(cfg.mode=="mixed" and "Farming herbs and ore together. Choose a target to prioritize one material." or "Choose a farm target or select Mixed to farm herbs and ore together.")
     elseif goal.skill then F.modeNote:SetText("Leveling: "..goal.notes) end
     showPage(math.ceil(index/4))
@@ -606,7 +621,7 @@ local function buildSession()
 end
 
 local function save()
-    if not chosen or #chosen.path<2 then return end
+    if not chosen or chosen.smallCamp or #chosen.path<2 then return end
     local copy={}
     for i,p in ipairs(chosen.path) do copy[i]={x=p.x,y=p.y,label=p.label} end
     if savedLoop(chosen) then return end
@@ -676,13 +691,14 @@ local function buildLeveling()
         end
         return best
     end
-    local function viewSpot(r,loop)
+    local function viewSpot(r,loop,hunt,choices)
         if not r then return end
+        if hunt then loop=loop and not r.smallCamp end
         if editing then setEdit(false) end
         if cfg.mode=="gold" or cfg.mode=="mixed" then cfg.mode="efficient" end
         F.beforeLevel=F.beforeLevel or {cfg.route,cfg.heat,cfg.clean,cfg.layers.target}
-        goal=F.grindGoal
-        results=spots
+        goal=hunt or F.grindGoal
+        results=choices or spots
         F.count:SetText("Up to 8 stops")
         F.scope:SetText("All zones")
         here=currentMap()
@@ -696,12 +712,15 @@ local function buildLeveling()
         F.layers.route:SetChecked(loop)
         F.clean:SetText("Hide overlays")
         for _,pair in ipairs(modes) do active(F.modes[pair[1]],pair[1]==cfg.mode,pair[2]) end
-        F.modeNote:SetText("Amber shows the hunting area. Turn on Show route to see the loop.")
+        F.modeNote:SetText(hunt and (hunt.name..(r.smallCamp and "   /   Spawn pins only" or "")) or "Amber shows the hunting area. Turn on Show route to see the loop.")
         F.centerCamp=nil
         showTab(false)
         showPage(math.ceil(r.index/4))
         showZone(r)
         if loop then F.beginLoop() end
+    end
+    F.openHunt=function(hunt,choices,row,loop)
+        viewSpot(row,loop,hunt,choices)
     end
     for i=1,5 do
         local y=84+(i-1)*53
@@ -848,13 +867,13 @@ local function build()
     F.mapTab=button(top,"Map",57,273,18,function() showTab(false) end)
     F.runTab=button(top,"Session",76,334,18,function() showTab(true) end)
     F.levelTab=button(top,"Leveling",84,414,18,function() showTab("level") end)
-    button(top,"Routes",70,502,18,function() P.routes(db) end)
-    button(top,"Favorites",82,576,18,function() F.library.browse(true) end)
-    button(top,"History",73,662,18,function() showOther(function() E.history(function() P.open(db) end) end) end)
-    F.mini=button(top,"Mini route",94,739,18,function() cfg.minimap=not cfg.minimap;P.updateMini() end)
+    F.dropTab=button(top,"Rare Drops",94,502,18,function() showTab("drops") end)
+    button(top,"Favorites",82,600,18,function() F.library.browse(true) end)
+    button(top,"History",73,686,18,function() showOther(function() E.history(function() P.open(db) end) end) end)
+    F.mini=button(top,"Mini route",94,763,18,function() cfg.minimap=not cfg.minimap;P.updateMini() end)
     F.mini.statusToggle=true
-    button(top,"Settings",82,837,18,function() showOther(ns.FarmOptions) end)
-    button(top,"_",35,930,18,function() showOther(ns.FarmTracker) end)
+    button(top,"Settings",72,861,18,function() showOther(ns.FarmOptions) end)
+    button(top,"_",32,937,18,function() showOther(ns.FarmTracker) end)
     button(top,"X",35,974,18,function() F:Hide() end)
     F.planning=CreateFrame("Frame",nil,F)
     F.planning:SetSize(1012,514)
@@ -863,12 +882,42 @@ local function build()
     F.sessionView:SetAllPoints(F.planning)
     F.levelView=CreateFrame("Frame",nil,F)
     F.levelView:SetAllPoints(F.planning)
+    F.dropView=CreateFrame("Frame",nil,F)
+    F.dropView:SetAllPoints(F.planning)
+    F.dropView:Hide()
     buildLeveling()
+    ns.Hunts.build(F,box,label,button,active,icon,currentMap,F.openHunt)
     buildSession()
 
     local v=F.planning
     local left=box(v,0,0,198,514)
     label(left,14,12,170,16,gold):SetText("Farm target")
+    local function blankRoute(zone)
+        if not zone then
+            F.modeNote:SetText("Choose a zone before placing stops.")
+            return
+        end
+        cfg.mode="custom"
+        results={{zone=zone,name=g.zones[zone] or "Custom route",count=0,spots=0,path={},manual=true}}
+        for _,pair in ipairs(modes) do active(F.modes[pair[1]],pair[1]=="custom",pair[2]) end
+        setEdit(true)
+        showPage(1)
+    end
+    local function clearMap()
+        local zone=chosen and chosen.zone or F.zone or currentMap()
+        local custom=cfg.mode=="custom" or editing
+        E.endGuide()
+        cfg.mode=custom and "custom" or "efficient"
+        rank("none")
+        here=zone
+        F.blankMap=true
+        if custom and zone then
+            blankRoute(zone)
+        else
+            showZone(nil)
+            F.modeNote:SetText("Map cleared. Select Custom to place stops, or choose a farm target.")
+        end
+    end
     local function clearTarget()
         F.search:Hide()
         rank("none",chosen and chosen.zone)
@@ -901,7 +950,7 @@ local function build()
         b:SetChecked(src[key])
         b:SetScript("OnClick",function(self)
             src[key]=self:GetChecked() and true or false
-            if overlay and src[key] then cfg.clean=false end
+            if overlay and src[key] then cfg.clean=false;F.blankMap=nil end
             F.clean:SetText(cfg.clean and "Show overlays" or "Hide overlays")
             renderMap()
         end)
@@ -920,21 +969,34 @@ local function build()
     end)
     F.opacity:SetText("Heat   "..cfg.intensity.."%")
     F.clean=button(left,"",172,13,419,function()
-        cfg.clean=not cfg.clean
+        if F.blankMap then F.blankMap=nil;cfg.clean=false else cfg.clean=not cfg.clean end
         F.clean:SetText(cfg.clean and "Show overlays" or "Hide overlays")
         renderMap()
     end)
     F.clean:SetText(cfg.clean and "Show overlays" or "Hide overlays")
-    button(left,"Find a farm",172,13,470,function() F.suggest:Show() end)
+    F.wipe=button(left,"Clear map",83,13,448,clearMap)
+    F.wipe.note="Clear map"
+    F.wipe.detail="Remove the displayed stops and overlays and end navigation. Saved routes and session totals are kept."
+    hint(F.wipe)
+    F.undo=button(left,"Undo last",83,102,448,function()
+        if not chosen or #chosen.path==0 then return end
+        if not editing then setEdit(true) end
+        F.removeStop(#chosen.path)
+    end)
+    button(left,"Find a farm",172,13,477,function() F.suggest:Show() end)
 
     F.modes={}
     for i,pair in ipairs(modes) do
         local key=pair[1]
         F.modes[key]=button(v,pair[2],110,206+(i-1)*114,1,function()
+            if key=="custom" and not chosen then
+                blankRoute(F.zone or currentMap())
+                return
+            end
             cfg.mode=key
             local k=key=="gold" and "wild" or goal.kind=="wild" and cfg.target or goal.key
             rank(k,key~="market" and key~="gold" and chosen and chosen.zone or nil)
-            if key=="market" and goal.kind~="none" then F.openGold() end
+            if key=="market" then F.openGold() end
             if key=="custom" and chosen then setEdit(true);renderMap() end
         end)
     end
@@ -1004,6 +1066,21 @@ local function build()
     chart:SetScript("OnLeave",function(self) if GameTooltip:IsOwned(self) then GameTooltip:Hide() end end)
     chart:SetScript("OnMouseUp",function(self) self.drag=nil end)
     chart:SetScript("OnHide",function(self) self.drag=nil end)
+    local function changedStops()
+        if E.guide then E.endGuide() end
+        chosen.yards=nil
+        chosen.value,chosen.quotes,chosen.auction=nil,nil,nil
+        chosen.smallCamp=nil
+        chosen.camp=nil
+        chosen.manual=true
+        if #chosen.path==0 then F.blankMap=true end
+        showZone(chosen)
+    end
+    function F.removeStop(i)
+        if not chosen or not chosen.path[i] then return end
+        table.remove(chosen.path,i)
+        changedStops()
+    end
     chart:SetScript("OnMouseDown",function(self,click)
         if self.zoom>1 and (click=="MiddleButton" or (not editing and click=="LeftButton")) then
             local x,y=GetCursorPosition()
@@ -1016,13 +1093,18 @@ local function build()
         local x,y=GetCursorPosition()
         local scale=chart:GetEffectiveScale()
         x,y=(x/scale-chart:GetLeft())/chart:GetWidth(),(chart:GetTop()-y/scale)/chart:GetHeight()
+        if x<0 or x>1 or y<0 or y>1 then return end
         if click=="RightButton" then
-            if #chosen.path>0 then table.remove(chosen.path) end
-        elseif #chosen.path<30 and x>=0 and x<=1 and y>=0 and y<=1 then
-            table.insert(chosen.path,{x=x,y=y,label=goal.name,map=chosen.zone,zone=chosen.name})
+            local closest,best=nil,15*15
+            for i,p in ipairs(chosen.path) do
+                local dist=((x-p.x)*chart:GetWidth())^2+((y-p.y)*chart:GetHeight())^2
+                if dist<=best then closest,best=i,dist end
+            end
+            F.removeStop(closest or #chosen.path)
+        elseif click=="LeftButton" and #chosen.path<30 then
+            table.insert(chosen.path,{x=x,y=y,label=goal.kind=="none" and "Custom stop" or goal.name,map=chosen.zone,zone=chosen.name})
+            changedStops()
         end
-        chosen.yards=nil
-        showZone(chosen)
     end)
     F.edit=button(v,"Edit",74,425,484,function()
         setEdit(not editing)
@@ -1144,42 +1226,115 @@ local function build()
         input:HighlightText()
     end)
 
-    F.gold=popup("Auction value",428,294)
-    local popupGold=F.gold
-    popupGold.info=label(popupGold,23,54,380,13,cream)
-    popupGold.info:SetHeight(92)
-    popupGold.info:SetWordWrap(true)
-    popupGold.status=label(popupGold,23,156,380,12,dim)
-    popupGold.status:SetHeight(45)
-    popupGold.status:SetWordWrap(true)
-    popupGold.scan=button(popupGold,"Scan at AH",181,23,212,function()
-        local ids,seen={},{}
-        local function add(id)
-            if id and id>0 and not seen[id] then ids[#ids+1]=id;seen[id]=true end
-        end
-        if goal.id then add(goal.id)
-        else
-            for k,t in pairs(g.types) do
-                if t[2]==goal.kind and (not goal.keys or goal.keys[k]) then add(t[3]) end
+    F.gold=popup("Auction House  /  Farm prices",602,492)
+    local ah=F.gold
+    local market=ns.Market
+    local group,offset="All",0
+    local groups={All="All",ore="Mining",herb="Herbs",fish="Fishing",drop="Drops"}
+    local tabs,rows={},{}
+    local info=label(ah,23,51,560,12,cream)
+    local summary=label(ah,23,75,559,12,dim)
+    for i,k in ipairs({"All","ore","herb","fish","drop"}) do
+        tabs[k]=button(ah,groups[k],107,23+(i-1)*112,103,function()
+            group=k
+            offset=0
+            F.refreshGold()
+        end)
+    end
+    label(ah,29,139,307,12,gold):SetText("Farm target")
+    label(ah,348,139,128,12,gold):SetText("AH price each")
+    label(ah,485,139,92,12,gold):SetText("Route")
+    for i=1,6 do
+        local y=163+(i-1)*32
+        local r={}
+        rows[i]=r
+        r.name=label(ah,29,y,303,12)
+        r.price=label(ah,348,y,132,12,green)
+        r.pick=button(ah,"Plan farm",99,478,y-4,function()
+            if not r.target then return end
+            cfg.mode="market"
+            cfg.localOnly=false
+            rank(r.target.key)
+            if results[1] then
+                ah:Hide()
+                showPage(1)
+            else
+                ah.status:SetText("No mapped loop for this item. Pick another target.")
             end
-        end
-        ns.Market.scan(ids,function(busy,msg)
-            popupGold.scan:SetText(busy and "Stop scan" or "Scan at AH")
-            popupGold.status:SetText(msg)
-            if not busy and cfg.mode=="market" then rank(goal.key);F.refreshGold() end
+        end)
+        hint(r.pick)
+    end
+    local empty=label(ah,24,222,554,13,cream)
+    empty:SetJustifyH("CENTER")
+    local prev=button(ah,"<",46,23,355,function() offset=offset-6;F.refreshGold() end)
+    local nextPage=button(ah,">",46,530,355,function() offset=offset+6;F.refreshGold() end)
+    local page=label(ah,77,357,443,12)
+    page:SetJustifyH("CENTER")
+    label(ah,23,387,561,12,dim):SetText("Prices use typical asks per unit. Route totals assume one item per priced stop.")
+    local timer=label(ah,23,407,560,12,cream)
+    local function showCooldown()
+        local n=market.cooldown()
+        timer:SetText(n>0 and ("Next full scan in %d:%02d"):format(math.floor(n/60),n%60)
+            or "Open the Auction House to scan all items. You can plan routes anywhere.")
+    end
+    ah.status=label(ah,23,430,355,13,gold)
+    ah.status:SetHeight(42)
+    ah.status:SetWordWrap(true)
+    ah.scan=button(ah,"Scan full AH",177,400,436,function()
+        market.scanHouse(ah.status,function()
+            offset=0
+            if cfg.mode=="market" and not editing then rank(goal.key) end
+            F.refreshGold()
         end)
     end)
-    button(popupGold,"Use top route",181,222,212,function() popupGold:Hide();showPage(1) end)
+    market.bindProgress(ah.scan,ah.status,"Scan full AH")
     function F.refreshGold()
-        local r=results[1]
-        popupGold.info:SetText(not r and "No eligible route. Change your target or zone filter." or
-            r.quotes==0 and "No price data for this target. Open the Auction House and scan here. Until then the planner uses spawn density." or
-            r.name.."  /  "..money(r.value).."\n"..r.quotes.." priced stops out of "..#r.path..". "..r.auction.." AH quotes, "..(r.quotes-r.auction).." vendor prices. One item per priced stop for comparison. Actual yields vary.")
+        local prices,seen={},{}
+        for _,t in ipairs(P.catalog) do
+            if t.id and t.id>0 and not seen[t.id] and (group=="All" or group==t.kind) then
+                local amount=market.price(t.id)
+                if amount and amount>0 then
+                    seen[t.id]=true
+                    prices[#prices+1]={target=t,value=amount}
+                end
+            end
+        end
+        table.sort(prices,function(a,b)
+            if a.value==b.value then return a.target.name<b.target.name end
+            return a.value>b.value
+        end)
+        for key,b in pairs(tabs) do active(b,group==key,groups[key]) end
+        local last=market.lastHouse()
+        local now=GetServerTime and GetServerTime() or time()
+        info:SetText(last and ("Last full scan   /   %d listings   /   %d items priced   /   %d min ago"):format(
+            last.total,last.count,math.max(0,math.floor((now-last.at)/60))) or "Open the Auction House and click Scan full AH. Your farm target does not limit the scan.")
+        summary:SetText(last and last.missed>0 and ("%d unreadable listings. Earlier quotes kept where needed."):format(last.missed)
+            or "Choose a material or drop to see its best mapped routes. Higher unit prices appear first.")
+        offset=math.max(0,math.min(offset,math.floor(math.max(0,#prices-1)/6)*6))
+        for i,r in ipairs(rows) do
+            local entry=prices[offset+i]
+            r.target=entry and entry.target
+            r.pick:SetShown(entry~=nil)
+            r.name:SetText(entry and entry.target.name or "")
+            r.price:SetText(entry and money(entry.value) or "")
+            if entry then
+                r.pick.note=entry.target.name
+                r.pick.detail=market.details(entry.target.id,money)
+                r.name:SetWordWrap(true)
+                r.name:SetHeight(31)
+            end
+        end
+        empty:SetText(last and "No priced farm targets in this category." or "Scan the Auction House to compare farm targets.")
+        empty:SetShown(#prices==0)
+        prev:SetEnabled(offset>0)
+        nextPage:SetEnabled(offset+6<#prices)
+        page:SetText(("%d farm targets   /   Page %d of %d"):format(#prices,offset/6+1,math.max(1,math.ceil(#prices/6))))
     end
     function F.openGold()
         F.refreshGold()
-        popupGold.status:SetText("Gold ranks priced loops by value against travel distance. Use Session for recorded gold per hour.")
-        popupGold:Show()
+        showCooldown()
+        ah.status:SetText(market.scanStatus() or "Scans all buyouts. Full scans have a 15-minute cooldown.")
+        ah:Show()
     end
     F.search=popup("Choose a farm target",456,451)
     local search=F.search
@@ -1241,7 +1396,7 @@ local function build()
         else suggest:Hide();showTab(true);F.empty:SetText("Record a run of at least a minute to compare your farms.") end
     end)
 
-    F.library=popup("Routes",646,414)
+    F.library=popup("History  /  Routes",646,414)
     local lib=F.library
     local offset=0
     local favoritesOnly=false
@@ -1260,6 +1415,10 @@ local function build()
     end
     allTab=button(lib,"All routes",142,21,48,function() lib.browse(false) end)
     favTab=button(lib,"Favorites",143,169,48,function() lib.browse(true) end)
+    button(lib,"Run history",124,318,48,function()
+        lib:Hide()
+        showOther(function() E.history(function() P.open(db) end) end)
+    end)
     local rename=CreateFrame("EditBox",nil,lib,"InputBoxTemplate")
     rename:SetSize(350,24)
     rename:SetPoint("TOPLEFT",31,-366)
@@ -1435,7 +1594,7 @@ local function build()
     lib.prev=button(lib,"<",62,22,366,function() offset=offset-8;lib.update() end)
     lib.next=button(lib,">",62,560,366,function() offset=offset+8;lib.update() end)
     hint(F.start);hint(F.edit)
-    F:SetScript("OnHide",function() skill:Hide();popupGold:Hide(); search:Hide();lib:Hide();suggest:Hide() end)
+    F:SetScript("OnHide",function() skill:Hide();ah:Hide(); search:Hide();lib:Hide();suggest:Hide() end)
     F:SetScript("OnMouseWheel",function(_,d)
         if lib:IsShown() then
             if not editingRoute then offset=offset-d*8;lib.update() end
@@ -1447,7 +1606,9 @@ local function build()
         t=t+dt
         if t<1 then return end
         t=0
-        if F.levelView:IsShown() then F.levelTick()
+        if ah:IsShown() then showCooldown() end
+        if F.dropView:IsShown() then F.dropTick()
+        elseif F.levelView:IsShown() then F.levelTick()
         elseif F.sessionView:IsShown() then updateStats()
         else
             F.player:Hide()

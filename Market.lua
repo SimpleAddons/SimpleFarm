@@ -3,7 +3,7 @@ local _, ns = ...
 local AH = C_AuctionHouse
 local market = {}
 ns.Market = market
-local history
+local history,book
 local function now()
     return GetServerTime and GetServerTime() or time()
 end
@@ -13,6 +13,9 @@ function market.init(db)
     local scope = (GetRealmName() or "") .. ":" .. (UnitFactionGroup("player") or "")
     db.marketHistory[scope] = db.marketHistory[scope] or {}
     history = db.marketHistory[scope]
+    db.auctionBooks=db.auctionBooks or {}
+    db.auctionBooks[scope]=db.auctionBooks[scope] or {}
+    book=db.auctionBooks[scope]
 end
 
 local function getHistory(id)
@@ -81,10 +84,14 @@ local function snapshot(key, commodity)
         end
     end
     if total == 0 then return end
+    return market.summarize(levels,total,now(),partial)
+end
+
+function market.summarize(levels,total,at,partial)
     local prices = {}
     for price in pairs(levels) do prices[#prices+1] = price end
     table.sort(prices)
-    local point = { partial = partial, at = now(), low = prices[1], levels = {} }
+    local point = { partial = partial, at = at, low = prices[1], levels = {} }
     local units = 0
     for i, price in ipairs(prices) do
         if i <= 3 then point.levels[i] = { price = price, qty = levels[price] } end
@@ -101,12 +108,43 @@ function market.record(key, commodity)
         market.unavailable(key.itemID)
         return false
     end
-    local list = getHistory(key.itemID) or {}
+    market.savePrice(key.itemID,point)
+    return true
+end
+
+function market.savePrice(id,point)
+    local list = getHistory(id) or {}
     list.unavailable = nil
-    history[key.itemID] = list
+    history[id] = list
     -- Repeated sniper checks within one minute represent one sample.
     if #list > 0 and point.at - list[#list].at < 60 then table.remove(list) end
     list[#list+1] = point
     if #list > 12 then table.remove(list, 1) end
     return true
+end
+
+function market.cooldown()
+    return math.max(0,(book.requested or 0)+900-now())
+end
+
+function market.requested()
+    book.requested=now()
+end
+
+function market.lastHouse()
+    return book and book.summary
+end
+
+function market.publishHouse(items,at,total,missed)
+    local count=0
+    for id,point in pairs(items) do
+        market.savePrice(id,point)
+        count=count+1
+    end
+    if missed==0 then
+        for id,list in pairs(history) do
+            if not items[id] then list.unavailable=true end
+        end
+    end
+    book.summary={at=at,total=total,missed=missed,count=count}
 end
