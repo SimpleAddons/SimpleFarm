@@ -73,7 +73,7 @@ local function paint(parent,map)
     local w,h=parent:GetWidth(),parent:GetHeight()
     if w<=0 or h<=0 then return end
     local guide=E.guide
-    local path=guide and guide.map==map and guide.path
+    local path=guide and guide.map==map and guide.path[1] and guide.path[1].kind and guide.path
     if editing==map then path=manualCells(map) end
     local cells=path or (selected and selected.group and selected.group.map==map and selected.cells)
         or (plotted and plotted[map]) or {}
@@ -108,7 +108,9 @@ local function paint(parent,map)
     end
 end
 local function native()
-    if not data or (data.gathering and data.gathering.kind) or not data.explorer.world or not data.explorer.enabled or not WorldMapFrame
+    -- The selected search takes priority over historical icons. Both work
+    -- independently of the gathering layer and the journal's saved settings.
+    if E.worldRoute() or not data or (data.gathering and data.gathering.kind) or not data.explorer.world or not data.explorer.enabled or not WorldMapFrame
         or not WorldMapFrame:IsShown() or not WorldMapFrame.GetCanvas then
         if worldCanvas then hideLayer(layers[worldCanvas]);worldCanvas=nil;worldMap=nil end
         return

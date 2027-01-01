@@ -2,10 +2,13 @@
 
 **Pick a farm, follow a loop, and see what you brought home.** SimpleFarm is a standalone farming planner and session tracker for World of Warcraft Forever. It works from your first run and uses your own results to help you choose where to go next.
 
-## SimpleFarm v0.7.0
+## SimpleFarm v0.7.3
 
-- Open **Rare Drops** to browse 316 targets. Search by name, source, zone or ID.
-- Choose **Pet** and search **Hunter Pet** for 66 beasts. Target one during a tracked hunt to log a sighting. Companion pets have their own label.
+- Press **M** to follow a preview or active route on the WoW zone map. **World: On** controls this overlay separately from the minimap. Numbered stops, heat maps and hunter sightings work with the standard map and OpenMap's stitched view.
+- **Rare Drops > Pet** opens on nine companion drops. Choose **Hunter rares**, **All hunters** or **Hunter elites** to switch lists. Search by name, family, zone or NPC ID.
+- Click a mapped hunter beast to open its search map. Cyan marks reported locations. Gold numbers suggest a search order. A single location gets an X. Check Beast Lore to confirm tameability.
+- Outdoor locations are mapped for 607 of 690 hunter entries. The guide includes Matriarch Bristlefur in Elwynn Forest. Database-only entries can lack confirmed live spawns.
+
 - Choose **Mount** for Deathcharger's Reins and the two Zul'Gurub mounts. Select an entry for the boss and instance. Use **Track hunt** to record credited kills and loot.
 - Choose **Fishing** for The 1 Ring, contest fish and other catches. Preview schools for Deviate Fish and Stonescale Eel. Open-water catches list reported waters.
 - Search loops connect reported locations. A single location gets a pin. Check terrain and current spawns as you go.

@@ -78,9 +78,10 @@ function nodes.enemyPoints(id,sources)
         if coords then
             for i=1,#coords,2 do
                 local x,y=coords[i]/1000,coords[i+1]/1000
-                if convert then x,y=convert(x,y) end
+                -- Forever hunter sightings are already normalized to this client map.
+                if convert and not source.native then x,y=convert(x,y) end
                 if x>=0 and x<=1 and y>=0 and y<=1 then
-                    local key=math.floor(x*38)*100+math.floor(y*26)
+                    local key=source.native and i or math.floor(x*38)*100+math.floor(y*26)
                     local p=cells[key]
                     if not p then
                         p={x=x,y=y,count=0,details={}}

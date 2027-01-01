@@ -226,7 +226,7 @@ local function drawMini()
         local ax,ay=project(p)
         local bx,by=project(active.path[j])
         local x1,y1,x2,y2=clip(ax,ay,bx,by)
-        if active.showRoute~=false and x1 and hasScale and mini.CreateLine then
+        if #active.path>1 and active.showRoute~=false and x1 and hasScale and mini.CreateLine then
             local line=mini.lines[i] or mini:CreateLine(nil,"ARTWORK")
             mini.lines[i]=line
             line:SetThickness(j==active.index and 3 or 2)
@@ -237,13 +237,13 @@ local function drawMini()
         end
         if not active.preview or not active.heat then
             local d=math.sqrt(ax*ax+ay*ay)
-            if d<.9 or (not active.preview and i==active.index) then
+            if d<.9 or ((not active.preview or #active.path==1) and i==active.index) then
                 local dot=mini.dots[i] or mini:CreateTexture(nil,"OVERLAY")
                 mini.dots[i]=dot
                 local factor=d>.88 and .88/d or 1
                 dot:ClearAllPoints()
                 dot:SetPoint("CENTER",mini,ax*rw*factor,ay*rh*factor)
-                local nextStop=not active.preview and i==active.index
+                local nextStop=(not active.preview or #active.path==1) and i==active.index
                 dot:SetSize(nextStop and 15 or 6,nextStop and 15 or 6)
                 dot:SetColorTexture(nextStop and .26 or 1,1,nextStop and .25 or .65,1)
                 dot:Show()
@@ -264,11 +264,13 @@ end
 
 -- Previewing a camp does not advance route stops or start a session.
 local previewClock
-function E.previewRoute(row,opacity,showRoute)
-    if row and (not row.path or #row.path<2) then row=nil end
+function E.previewRoute(row,opacity,showRoute,cloud,sightings)
+    if row and (not row.path or #row.path==0 or (#row.path<2 and not row.smallCamp)) then row=nil end
     if not row and not preview then return end
     preview=row and {preview=true,showRoute=showRoute,heat=opacity~=nil,index=1,path=row.path,
-        map=row.zone or row.path[1].map,intensity=opacity} or nil
+        map=row.zone or row.path[1].map,intensity=opacity,cloud=cloud,sightings=sightings} or nil
+    E.routePreview=preview
+    if E.worldRoute and WorldMapFrame and WorldMapFrame:IsShown() then E.worldRoute() end
     if not previewClock and preview then
         previewClock=CreateFrame("Frame",nil,UIParent)
         local elapsed=0

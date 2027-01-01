@@ -158,7 +158,7 @@ local function renderMap()
         F.centerCamp=r
         chart.drag=nil
         local vw,vh=F.viewport:GetWidth(),F.viewport:GetHeight()
-        chart.zoom=3
+        chart.zoom=r.searchZoom or 3
         chart:SetSize(vw*chart.zoom,vh*chart.zoom)
         panMap(r.focus.x*vw*chart.zoom-vw/2,r.focus.y*vh*chart.zoom-vh/2)
     elseif F.zone~=zone then
@@ -184,16 +184,21 @@ local function renderMap()
         for _,v in ipairs(group) do v:Hide() end
     end
     if r and r.camp then
-        F.mapTitle:SetText(((goal.pool and "School" or goal.sweep and "Sighting" or "Camp center").."   %.1f, %.1f"):format(r.focus.x*100,r.focus.y*100))
+        F.mapTitle:SetText(((goal.pool and "School" or goal.sweep and "Search center" or "Camp center").."   %.1f, %.1f"):format(r.focus.x*100,r.focus.y*100))
         if cfg.heat and not cfg.clean and not r.smallCamp and not goal.sweep and not goal.pool then campArea(chart,r,w,h) end
     end
     local heat=r and r.camp and not goal.sweep and not goal.pool and not r.smallCamp and cfg.heat and not cfg.clean
+    local cloud=r and cfg.heat and not cfg.clean and not goal.hunter and
+        (not goal.level or r.smallCamp or goal.sweep or goal.pool) and cfg.intensity or nil
+    local sightings=r and goal.hunter and cfg.layers.target and not cfg.clean and r.camp or nil
     if E.guide and r and E.guide.original==r.path then
+        E.guide.cloud=cloud
+        E.guide.sightings=sightings
         E.guide.heat=heat
         E.guide.intensity=cfg.intensity
         E.previewRoute(nil)
-    elseif not E.guide and r and (cfg.route or heat) then
-        E.previewRoute(r,heat and cfg.intensity or nil,cfg.route)
+    elseif not E.guide and r and (cfg.route or heat or goal.sweep or cloud) then
+        E.previewRoute(r,heat and cfg.intensity or nil,cfg.route or goal.sweep and r.smallCamp,cloud,sightings)
     else
         E.previewRoute(nil)
     end
@@ -250,9 +255,27 @@ local function renderMap()
     end
     if not r then return end
     local path=r.path
+    if goal.hunter and r.camp and cfg.layers.target and not cfg.clean then
+        -- Draw the actual records even when the route is limited to eight stops.
+        for i,spot in ipairs(r.camp) do
+            local pin=chart.pins[i] or icon(chart,134400,0,0,8)
+            chart.pins[i]=pin
+            pin:ClearAllPoints()
+            pin:SetPoint("CENTER",chart,"TOPLEFT",spot.x*w,-spot.y*h)
+            pin:SetSize(8,8)
+            pin:SetColorTexture(.16,.94,1,1)
+            pin:SetVertexColor(1,1,1,1)
+            pin:SetAlpha(1)
+            pin.px,pin.py=spot.x*w,spot.y*h
+            pin.note=goal.name
+            pin.detail=("%.1f, %.1f  /  Reported sighting"):format(spot.x*100,spot.y*100)
+            pin:Show()
+            chart.visiblePins=i
+        end
+    end
     for i,p in ipairs(path) do
         local q=path[i%#path+1]
-        if cfg.route and not r.smallCamp and #path>1 then
+        if cfg.route and not r.smallCamp and #path>1 and (#path>2 or i==1) then
             local line=chart.lines[i] or chart:CreateLine(nil,"OVERLAY")
             chart.lines[i]=line
             line:SetThickness(3)
@@ -261,7 +284,7 @@ local function renderMap()
             line:SetEndPoint("TOPLEFT",chart,q.x*w,-q.y*h)
             line:Show()
         end
-        if cfg.heat and not cfg.clean and (not goal.level or r.smallCamp or goal.sweep or goal.pool) then
+        if cfg.heat and not cfg.clean and not goal.hunter and (not goal.level or r.smallCamp or goal.sweep or goal.pool) then
             local glow=chart.glows[i] or icon(chart,"Interface\\AddOns\\SimpleFarm\\Media\\ExplorerAura.tga",0,0,60)
             chart.glows[i]=glow
             glow:ClearAllPoints()
@@ -271,15 +294,19 @@ local function renderMap()
             glow:SetVertexColor(1,.24,.03,cfg.intensity/100)
             glow:Show()
         end
-        if cfg.route and not r.smallCamp then
+        if (cfg.route and not r.smallCamp) or (goal.sweep and r.smallCamp and not cfg.clean) then
             local step=chart.steps[i]
             if not step then
                 step=CreateFrame("Frame",nil,chart)
-                step:SetSize(24,24)
+                step:SetSize(22,22)
                 local badge=step:CreateTexture(nil,"ARTWORK")
                 badge:SetAllPoints()
 
-                badge:SetTexture("Interface\\COMMON\\Indicator-Yellow")
+                badge:SetColorTexture(.1,.05,.01,1)
+                local face=step:CreateTexture(nil,"ARTWORK",nil,1)
+                face:SetPoint("TOPLEFT",2,-2)
+                face:SetPoint("BOTTOMRIGHT",-2,2)
+                face:SetColorTexture(1,.74,.1,1)
                 step.num=ui.font(step,12,{.08,.04,.01})
                 step.num:SetPoint("CENTER")
                 step:EnableMouse(true)
@@ -289,10 +316,12 @@ local function renderMap()
             end
             step:ClearAllPoints()
             step:SetPoint("CENTER",chart,"TOPLEFT",p.x*w,-p.y*h)
-            step.num:SetText(i)
-            step.note=p.label
+            step.num:SetText(goal.sweep and r.smallCamp and "X" or i)
+            step.note=goal.hunter and goal.name.."  /  Search spot" or p.label
             step.detail=("%.1f, %.1f    /    %d mapped spots"):format(p.x*100,p.y*100,p.qty or 1)
-            if p.details then
+            if goal.hunter then
+                step.detail=("%.1f, %.1f  /  Reported location"):format(p.x*100,p.y*100)
+            elseif p.details then
                 for _,v in pairs(p.details) do step.detail=step.detail.."\n"..v end
             end
             step:Show()
@@ -451,6 +480,11 @@ local function showZone(row)
         lines[2]=#row.camp..(goal.pool and " school locations" or " sighting areas")
         lines[4]=row.smallCamp and "Check the marked spot" or "Suggested search loop"
         lines[5]=goal.pool and "Check for active pools" or "Check terrain between pins"
+        if goal.hunter then
+            lines[2]=#row.camp.." reported locations"
+            lines[4]=row.smallCamp and "Check the marked spot" or "Suggested search loop"
+            lines[5]=("Center: %.1f, %.1f"):format(row.focus.x*100,row.focus.y*100)
+        end
     end
     if row and row.field then
         lines[1]=#path.." stops  /  "..(row.personal and "Your trail" or "Enemy camps")
@@ -712,12 +746,20 @@ local function buildLeveling()
         cfg.layers.target=true
         cfg.minimap=true
         P.updateMini()
-        cfg.heat,cfg.route,cfg.clean=true,loop or (hunt and (hunt.sweep or hunt.pool) and not r.smallCamp) or false,false
+        cfg.heat=true
+        cfg.route=loop or (hunt and (hunt.sweep or hunt.pool) and not r.smallCamp) or false
+        cfg.clean=false
         F.layers.heat:SetChecked(true)
         F.layers.route:SetChecked(cfg.route)
         F.clean:SetText("Hide overlays")
         for _,pair in ipairs(modes) do active(F.modes[pair[1]],pair[1]==cfg.mode,pair[2]) end
-        F.modeNote:SetText(hunt and (hunt.name..(r.smallCamp and "   /   Spawn pins only" or "")) or "Amber shows the hunting area. Turn on Show route to see the loop.")
+        if hunt and hunt.hunter then
+            F.modeNote:SetText(hunt.name..(r.smallCamp and "  /  X marks the sighting" or "  /  Gold: search loop   Cyan: sightings"))
+        elseif hunt then
+            F.modeNote:SetText(hunt.name..(r.smallCamp and "   /   Spawn pins only" or ""))
+        else
+            F.modeNote:SetText("Amber shows the hunting area. Turn on Show route to see the loop.")
+        end
         F.centerCamp=nil
         showTab(false)
         showPage(math.ceil(r.index/4))
@@ -869,15 +911,22 @@ local function build()
     brand:SetTexCoord(.115,.915,.09,.89)
     label(top,66,10,206,25,gold):SetText("SimpleFarm")
     label(top,68,37,199,12,dim):SetText("Farming Intelligence")
-    F.mapTab=button(top,"Map",57,273,18,function() showTab(false) end)
-    F.runTab=button(top,"Session",76,334,18,function() showTab(true) end)
-    F.levelTab=button(top,"Leveling",84,414,18,function() showTab("level") end)
-    F.dropTab=button(top,"Rare Drops",94,502,18,function() showTab("drops") end)
-    button(top,"Favorites",82,600,18,function() F.library.browse(true) end)
-    button(top,"History",73,686,18,function() showOther(function() E.history(function() P.open(db) end) end) end)
-    F.mini=button(top,"Mini route",94,763,18,function() cfg.minimap=not cfg.minimap;P.updateMini() end)
+    F.mapTab=button(top,"Map",52,243,18,function() showTab(false) end)
+    F.runTab=button(top,"Session",69,299,18,function() showTab(true) end)
+    F.levelTab=button(top,"Leveling",75,372,18,function() showTab("level") end)
+    F.dropTab=button(top,"Rare Drops",91,451,18,function() showTab("drops") end)
+    button(top,"Favorites",79,546,18,function() F.library.browse(true) end)
+    button(top,"History",68,629,18,function() showOther(function() E.history(function() P.open(db) end) end) end)
+    F.mini=button(top,"Mini route",78,701,18,function() cfg.minimap=not cfg.minimap;P.updateMini() end)
     F.mini.statusToggle=true
-    button(top,"Settings",72,861,18,function() showOther(ns.FarmOptions) end)
+    F.world=button(top,"World: On",78,783,18,function()
+        cfg.worldRoutes=not cfg.worldRoutes
+        P.updateMini()
+    end)
+    F.world.statusToggle=true
+    F.world.note="World map (M)"
+    F.world.detail="Show the active route or preview on the matching zone map, including resource hotspots and hunting areas."
+    button(top,"Settings",68,865,18,function() showOther(ns.FarmOptions) end)
     button(top,"_",32,937,18,function() showOther(ns.FarmTracker) end)
     button(top,"X",35,974,18,function() F:Hide() end)
     F.planning=CreateFrame("Frame",nil,F)
@@ -1120,8 +1169,15 @@ local function build()
         if not chosen or #chosen.path<2 then return end
         if not db.session.started then ns.FarmSessionToggle() end
         if not cfg.minimap then cfg.minimap=true;P.updateMini() end
-        E.startGuide(chosen.path,false,cfg.reverse,true,chosen.camp and cfg.heat and cfg.intensity or nil)
-        if E.guide then showOther(ns.FarmTracker) end
+        local heat=chosen.camp and not goal.hunter and not goal.pool and not goal.sweep and cfg.heat and not cfg.clean
+        E.startGuide(chosen.path,false,cfg.reverse,true,heat and cfg.intensity or nil)
+        if E.guide and E.guide.original==chosen.path then
+            E.guide.sightings=goal.hunter and cfg.layers.target and not cfg.clean and chosen.camp or nil
+            if cfg.heat and not cfg.clean and not goal.hunter and (not chosen.camp or goal.pool or goal.sweep) then
+                E.guide.cloud=cfg.intensity
+            end
+            showOther(ns.FarmTracker)
+        end
     end
     F.start=button(v,"Start route",130,504,484,F.beginLoop)
     F.start.primary=true;F.start:SetText("Start route")
@@ -1642,6 +1698,7 @@ function P.open(database,session)
     db.farmPreferences=db.farmPreferences or {target="ore",mode="efficient",stops=12,route=true,heat=true,intensity=50,layers={}}
     cfg=db.farmPreferences
     if cfg.minimap==nil then cfg.minimap=true end
+    if cfg.worldRoutes==nil then cfg.worldRoutes=true end
     if not F then build() end
     F.library:Hide()
     P.updateMini()
@@ -1661,6 +1718,8 @@ function P.visible() return F and F:IsShown() end
 function P.updateMini()
     if not F then return end
     active(F.mini,cfg.minimap,cfg.minimap and "Mini: On" or "Mini: Off")
+    active(F.world,cfg.worldRoutes,cfg.worldRoutes and "World: On" or "World: Off")
+    if E.setWorldRoutes then E.setWorldRoutes(cfg.worldRoutes) end
     if E.minimap then E.minimap(cfg.minimap) end
 end
 

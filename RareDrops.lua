@@ -30,14 +30,16 @@ function H.init(data)
     for id,item in pairs(H.items) do
         item.id=id
         item.search=((item.source or "").." "..item.name.." "..math.abs(id).." "..item.example.." "..item.note):lower()
+        if id==-276189 then item.search=item.search.." matriarch bristefur bristefur" end
         item.enemies={}
+        if item.instance then item.search=item.search.." "..(g.zones[item.instance] or ""):lower() end
         if item.sourceID then item.enemies[item.sourceID]=true end
         for npc in pairs(item.bosses or {}) do item.enemies[npc]=true end
         for z in pairs(item.waters or {}) do item.search=item.search.." "..(g.zones[z] or ""):lower() end
         for zone,pack in pairs(item.zones) do
             for _,mob in ipairs(pack) do
                 item.enemies[mob[1]]=true
-                local unit=H.extra[mob[1]] or g.mobs[mob[1]]
+                local unit=item.pins or H.extra[mob[1]] or g.mobs[mob[1]]
                 if unit and unit[zone] then
                     item.search=item.search.." "..(g.zones[zone] or ""):lower().." "..mob[2]:lower()
                 end
@@ -119,7 +121,7 @@ function H.goal(id,low,high,zone)
     local item=H.items[id]
     if not item then return end
     -- Reuse the leveling camp planner without imposing a player-level cutoff.
-    local t={kind="grind",level=1,key="hunt:"..id,keys={},zones={},name=item.name,notes=item.note,hunt=id,sweep=item.sweep,pool=item.pool}
+    local t={kind="grind",level=1,key="hunt:"..id,keys={},zones={},name=item.name,notes=item.note,hunt=id,hunter=item.hunter,sweep=item.sweep,pool=item.pool}
     if item.pool then
         for z in pairs(item.waters) do
             if not zone or zone==z then t.zones[z]={} end
@@ -129,11 +131,13 @@ function H.goal(id,low,high,zone)
         if g.maps[z] and (not zone or zone==z) then
             local rows={}
             for _,a in ipairs(pack) do
-                local mob=H.extra[a[1]] or g.mobs[a[1]]
-                if mob and mob[z] and (not low or a[3]>=low and a[4]<=high) then
+                local mob=item.pins or H.extra[a[1]] or g.mobs[a[1]]
+                local fits=not low or a[3]>=low and a[4]<=high
+                if item.hunter and low then fits=a[4]>=low and a[3]<=high end
+                if mob and mob[z] and fits then
                     -- Use the database name even when the gathering atlas only has coordinates.
                     local unit={[1]=a[2],[z]=mob[z]}
-                    rows[#rows+1]={mob=unit,id=a[1],label=a[2].." / Lv "..a[3].."-"..a[4],min=a[3],max=a[4]}
+                    rows[#rows+1]={native=item.pins~=nil,mob=unit,id=a[1],label=a[2].." / Lv "..a[3].."-"..a[4],min=a[3],max=a[4]}
                     t.keys[a[1]]=true
                 end
             end
@@ -150,6 +154,7 @@ function H.build(F,box,label,button,active,icon,here,open)
     local right=box(v,592,0,420,514)
     local low,high=0,60
     local query,kind,page,minimum,localOnly="", "All",1,0,false
+    local petMode=1
     local selected,goal,spots,first=nil,nil,{},1
     local rows,cards,filters={},{},{}
     local function field(x,w,n)
@@ -168,22 +173,53 @@ function H.build(F,box,label,button,active,icon,here,open)
     local search=field(15,235,64)
     local prompt=label(search,6,4,222,12,ui.muted)
     prompt:SetText("Item, enemy, zone or ID")
-    label(left,261,20,48,12):SetText("Min g")
+    local minLabel=label(left,261,20,48,12)
+    minLabel:SetText("Min g")
     local price=field(309,62,7)
     price:SetNumeric(true)
+    local petModes={"Pet drops","Hunter rares","All hunters","Hunter elites"}
+    local petButtons={}
+    local function petList(index)
+        petMode=index
+        page=1
+        selected=nil
+        minimum=0
+        price:SetText("")
+        refresh()
+    end
+    for i,text in ipairs(petModes) do
+        petButtons[i]=button(left,text,134,15+(i-1)*139,82,function() petList(i) end)
+        petButtons[i]:Hide()
+    end
     local scope=button(left,"My zone",107,379,17,function() localOnly=not localOnly;selected=nil;page=1;refresh() end)
     local resetLevels
     button(left,"Reset",73,493,17,function()
-        kind,localOnly,minimum,page="All",false,0,1
+        kind,localOnly,minimum,page,petMode="All",false,0,1,1
         resetLevels();price:SetText("")
+        query=""
         search:SetText("")
         refresh()
     end)
     for i,key in ipairs({"All","Epic","Recipe","Gear","Pet","Mount","Fishing","Material"}) do
-        filters[key]=button(left,key,66,15+(i-1)*69,51,function() kind=key;page=1;refresh() end)
+        filters[key]=button(left,key,66,15+(i-1)*69,51,function()
+            kind=key;page=1;selected=nil
+            if kind=="Pet" then
+                -- The main Pet tab always starts on farmable loot, even after a beast search.
+                petMode=1
+                query=""
+                localOnly=false
+                minimum=0
+                resetLevels()
+                price:SetText("")
+                search:SetText("")
+            end
+            refresh()
+        end)
     end
-    label(left,18,85,165,12,ui.gold):SetText("Farm target")
-    label(left,186,85,72,12,ui.muted):SetText("Mob level")
+    local targetLabel=label(left,18,85,165,12,ui.gold)
+    targetLabel:SetText("Farm target")
+    local levelLabel=label(left,186,85,72,12,ui.muted)
+    levelLabel:SetText("Mob level")
     local function levelField(x,default,change)
         local b=field(x,49,2)
         b:ClearAllPoints()
@@ -198,9 +234,40 @@ function H.build(F,box,label,button,active,icon,here,open)
     end
     local lo=levelField(263,0,function(n) low=n end)
     local hi=levelField(324,60,function(n) high=n end)
-    label(left,315,85,10,12):SetText("-")
+    local dash=label(left,315,85,10,12)
+    dash:SetText("-")
     resetLevels=function() lo:SetText("0");hi:SetText("60") end
-    label(left,425,85,150,12,ui.gold):SetText("AH estimate / unit")
+    local priceHeading=label(left,425,85,150,12,ui.gold)
+    local lastPetLayout
+    local function petLayout(isPet)
+        for i,b in ipairs(petButtons) do
+            b:SetShown(isPet)
+            if isPet then active(b,i==petMode,petModes[i]) end
+        end
+        if lastPetLayout==isPet then return end
+        lastPetLayout=isPet
+        local function at(t,x,y)
+            t:ClearAllPoints()
+            t:SetPoint("TOPLEFT",left,x,-y)
+        end
+        local offset=isPet and 29 or 0
+        at(targetLabel,18,85+offset)
+        at(levelLabel,186,85+offset)
+        at(lo,263,81+offset)
+        at(dash,315,85+offset)
+        at(hi,324,81+offset)
+        at(priceHeading,425,85+offset)
+        for i,row in ipairs(rows) do
+            at(row.b,15,107+offset+(i-1)*(isPet and 34 or 42))
+            row.b:SetHeight(isPet and 32 or 40)
+            row.icon:ClearAllPoints()
+            row.icon:SetPoint("LEFT",row.b,"LEFT",6,0)
+            row.title:SetHeight(isPet and 29 or 36)
+            row.icon:SetSize(isPet and 26 or 30,isPet and 26 or 30)
+            row.value:ClearAllPoints()
+            row.value:SetPoint("RIGHT",row.b,"RIGHT",-10,0)
+        end
+    end
     local function wrap(x,y,w,h,size,color)
         local t=label(right,x,y,w,size,color)
         t:SetHeight(h)
@@ -218,14 +285,21 @@ function H.build(F,box,label,button,active,icon,here,open)
         local name=db.huntID==selected.id and (db.session.started and "Tracking" or "Paused") or "Saved"
         progress:SetText(name.."    /    "..status(selected.id))
     end
+    local function showPet()
+        if selected and selected.hunter and spots[1] then
+            search:ClearFocus()
+            open(goal,spots,spots[1],false)
+        end
+    end
     local track=button(right,"Track hunt",187,15,455,function()
-        if not selected then return end
+        if not selected or selected.unconfirmed and db.huntID~=selected.id then return end
         if db.huntID==selected.id and db.session.started then db.huntID=nil
         else db.huntID=selected.id end
         if db.huntID and not db.session.started then ns.FarmSessionToggle() end
         H.tick(0)
         tracker:GetParent():SetShown(db.huntID~=nil)
         refresh()
+        if db.huntID then showPet() end
     end)
     local scan=button(right,"Check AH",184,218,455,function()
         if ns.Market.scanning() then
@@ -241,6 +315,7 @@ function H.build(F,box,label,button,active,icon,here,open)
         if not row or (start and row.smallCamp) then return end
         if start then
             db.huntID=selected.id
+            if not db.session.started then ns.FarmSessionToggle() end
             tracker:GetParent():Show()
             H.tick(0)
         end
@@ -268,6 +343,7 @@ function H.build(F,box,label,button,active,icon,here,open)
             itemTooltip:SetOwner(row.b,"ANCHOR_RIGHT")
             itemTooltip:SetText(row.item.name.." - Hunter Pet")
             itemTooltip:AddLine(row.item.note,1,1,1,true)
+            if next(row.item.zones) then itemTooltip:AddLine("Click to open the search map.",1,.82,.18) end
             itemTooltip:Show()
             return
         end
@@ -330,7 +406,19 @@ function H.build(F,box,label,button,active,icon,here,open)
         else
             title:SetText(selected.name..(selected.hunter and "  /  Hunter Pet" or ""))
             desc:SetText(selected.note~="" and selected.note or "Your zone comes first, then camps with the most mapped spawn locations.")
-            if selected.source then
+            if selected.kind=="Pet" and not selected.hunter then
+                notes:SetText(selected.instance and "Dungeon drop. Use Track hunt inside The Deadmines."
+                    or "Companion pet drop. Preview a camp or start a loop to track the hunt.")
+            elseif selected.hunter then
+                if #spots>0 then
+                    local hint=selected.example~="" and selected.example or "Use Beast Lore to check tameability before pulling."
+                    notes:SetText(hint.."\n"..(spots[1].smallCamp and "One reported location. Check the X." or "Gold stops form a search loop, not a confirmed patrol."))
+                elseif selected.example~="" then
+                    notes:SetText(selected.example)
+                else
+                    notes:SetText("No verified outdoor pins for this selection. Check the location, zone filter and Beast Lore.")
+                end
+            elseif selected.source then
                 notes:SetText(selected.source..(selected.sweep and #spots>0 and not spots[1].smallCamp and "\nSearch loop links reported sightings. Check each pin for terrain and movement." or ""))
             elseif selected.bosses and selected.example~="" then
                 notes:SetText("Recorded sources: "..selected.example)
@@ -342,7 +430,7 @@ function H.build(F,box,label,button,active,icon,here,open)
             count:SetText(#spots>0 and (selected.pool and "Fishing areas" or selected.sweep and "Search locations" or "Recommended camps") or "Source guide")
             updateProgress()
         end
-        track:SetEnabled(selected~=nil)
+        track:SetEnabled(selected~=nil and (not selected.unconfirmed or db.huntID==selected.id))
         scan:SetEnabled(ns.Market.scanning() or (selected~=nil and not selected.personal))
         local tracking=selected and db.huntID==selected.id
         active(track,tracking,tracking and (db.session.started and "Stop tracking" or "Resume hunt") or "Track hunt")
@@ -358,7 +446,8 @@ function H.build(F,box,label,button,active,icon,here,open)
                 c.mob:SetWordWrap(true)
                 c.zone:SetText(r.name)
                 local level=goal.pool and "" or " / Lv "..r.range
-                c.mob:SetText(("%s%s  /  %.1f, %.1f"):format(r.prey,level,r.focus.x*100,r.focus.y*100))
+                local pin=goal.hunter and r.path[1] or r.focus
+                c.mob:SetText(("%s%s  /  %.1f, %.1f"):format(r.prey,level,pin.x*100,pin.y*100))
             end
         end
         prev:SetEnabled(first>1)
@@ -372,10 +461,15 @@ function H.build(F,box,label,button,active,icon,here,open)
         spots=goal and P.rank(goal,{mode="efficient",stops=8},here()) or {}
         for i,r in ipairs(spots) do r.index=i end
     end
-    for i=1,8 do
+    for i=1,9 do
         local row={}
         rows[i]=row
-        local b=button(left,"",551,15,107+(i-1)*42,function() choose(row.item);refresh() end)
+        local b=button(left,"",551,15,107+(i-1)*42,function()
+            if not row.item then return end
+            choose(row.item)
+            refresh()
+            showPet()
+        end)
         b:SetHeight(40)
         row.b=b
         row.icon=icon(b,134400,6,5,30)
@@ -394,11 +488,34 @@ function H.build(F,box,label,button,active,icon,here,open)
     local nextPage=button(left,">",50,515,456,function() page=page+1;refresh() end)
     local pageInfo=label(left,80,459,424,12)
     pageInfo:SetJustifyH("CENTER")
-    label(left,16,488,555,11,ui.muted):SetText("Min g filters priced items. Clear it to see unpriced drops. Check AH for a quote.")
+    local tip=label(left,16,488,555,11,ui.muted)
     refresh=function()
         local items={}
         local z=here()
+        local isPet=kind=="Pet"
+        local hunters=isPet and petMode~=1
+        petLayout(isPet)
+        priceHeading:SetText(hunters and "Family" or "AH estimate / unit")
+        minLabel:SetShown(not hunters)
+        price:SetShown(not hunters)
+        tip:SetText(hunters and "Click a Hunter Pet to open its map. Use All hunters to browse every family."
+            or isPet and "Choose a companion to see its loot source. Heat map opens the outdoor farm."
+            or "Min g filters priced items. Clear it to see unpriced drops. Check AH for a quote.")
         local function matches(item)
+            if item.hunter then
+                if kind=="Pet" then
+                    if petMode==1 or (petMode==2 and not item.rare) then return false end
+                    if petMode==4 and not item.note:lower():find("elite",1,true) then return false end
+                elseif kind=="All" and query=="" and not item.rare then return false end
+                if item.minLevel==0 and (low>0 or high<60) then return false end
+                if item.maxLevel<low or item.minLevel>high then return false end
+                return not localOnly or item.zones[z]~=nil
+            end
+            if hunters then return false end
+            if item.instance then
+                if localOnly and item.instance~=z then return false end
+                return item.maxLevel>=low and item.minLevel<=high
+            end
             if item.waters then return not localOnly or item.waters[z] end
             if not localOnly and low==0 and high==60 then return true end
             for zone,pack in pairs(item.zones) do
@@ -419,20 +536,32 @@ function H.build(F,box,label,button,active,icon,here,open)
             end
         end
         table.sort(items,function(a,b)
+            if query~="" then
+                local leftName,rightName=a.item.name:lower(),b.item.name:lower()
+                if (leftName==query)~=(rightName==query) then return leftName==query end
+                local aName=leftName:find(query,1,true)~=nil
+                local bName=rightName:find(query,1,true)~=nil
+                if aName~=bName then return aName end
+            end
+            if a.item.hunter and b.item.hunter and a.item.rare~=b.item.rare then return a.item.rare end
+            if a.item.hunter~=b.item.hunter then return not a.item.hunter end
             if a.price~=b.price then return (a.price or 0)>(b.price or 0) end
             return a.item.name<b.item.name
         end)
-        local pages=math.max(1,math.ceil(#items/8))
+        local perPage=isPet and 9 or 8
+        local pages=math.max(1,math.ceil(#items/perPage))
         page=math.max(1,math.min(pages,page))
-        local start=(page-1)*8
+        local start=(page-1)*perPage
         local keep=false
         for i,row in ipairs(rows) do
-            local entry=items[start+i]
+            local entry=i<=perPage and items[start+i] or nil
             row.item=entry and entry.item
             row.b:SetShown(entry~=nil)
             if entry then
                 if selected==entry.item then keep=true end
-                row.value:SetText(entry.item.personal and "Not traded" or entry.price and ui.money(entry.price) or "No price yet")
+                local item=entry.item
+                local value=item.hunter and item.family or item.personal and "Not traded"
+                row.value:SetText(value or entry.price and ui.money(entry.price) or "No price yet")
             end
         end
         if not keep then choose(items[start+1] and items[start+1].item) end
@@ -449,7 +578,7 @@ function H.build(F,box,label,button,active,icon,here,open)
         prompt:SetShown(query=="");page=1;refresh()
     end)
     price:SetScript("OnTextChanged",function(self) minimum=tonumber(self:GetText()) or 0;page=1;refresh() end)
-    v:SetScript("OnShow",function() selected=nil;refresh() end)
+    v:SetScript("OnShow",function() choose(selected);refresh() end)
     F.dropTick=function()
         if selected then
             local on=db.huntID==selected.id

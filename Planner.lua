@@ -226,7 +226,9 @@ local function circuit(zone,points,goal,mode,limit,prices)
         local main=(goal.kind=="drop" or (goal.kind=="skin" or goal.kind=="grind")) and p.details or info and info[2]==goal.kind and (not goal.keys or goal.keys[p.key])
         if goal==blank and info then main=info[2]=="ore" or info[2]=="herb" end
         if main or (mode=="mixed" and not goal.skill and info and (info[2]=="herb" or info[2]=="ore")) then
-            local key=math.floor(p.x*21)*32+math.floor(p.y*14)
+            -- Only combine very close sightings into one stop. Keep the raw pins for zoom.
+            local key=goal.hunter and (math.floor(p.x*75)*100+math.floor(p.y*50))
+                or math.floor(p.x*21)*32+math.floor(p.y*14)
             local cell=grid[key]
             if not cell then
                 cell={map=zone,zone=g.zones[zone],x=p.x,y=p.y,qty=0,value=0,weight=0,label=goal.name}
@@ -276,12 +278,30 @@ local function circuit(zone,points,goal,mode,limit,prices)
             if not p.used then
                 local d=length(path[#path],p,ratio)+.24*length(first,p,ratio)
                 local c=d/(1+math.sqrt(p.weight)*.32)
+                if goal.hunter then
+                    -- Cover separate reported areas before revisiting the same cluster.
+                    local nearest=math.huge
+                    for _,stop in ipairs(path) do
+                        nearest=math.min(nearest,length(stop,p,ratio))
+                    end
+                    c=-nearest
+                end
                 if not best or c<cost then best,cost=p,c end
             end
         end
         if not best then break end
         best.used=true
         path[#path+1]=best
+    end
+    -- Order the scattered hunter stops before the usual crossing pass.
+    if goal.hunter then
+        for i=2,#path do
+            local nearest=i
+            for j=i+1,#path do
+                if length(path[i-1],path[j],ratio)<length(path[i-1],path[nearest],ratio) then nearest=j end
+            end
+            path[i],path[nearest]=path[nearest],path[i]
+        end
     end
     -- Shorten crossing legs, including the return to the first stop.
     for pass=1,4 do
@@ -393,6 +413,15 @@ function P.rank(goal,opts,here,database)
                 end
             end
             local row=circuit(z,points,goal,opts.mode,opts.stops,prices)
+            if row and goal.hunter then
+                local left,right,top,bottom=1,0,1,0
+                for _,p in ipairs(points) do
+                    left,right=math.min(left,p.x),math.max(right,p.x)
+                    top,bottom=math.min(top,p.y),math.max(bottom,p.y)
+                end
+                focus={x=(left+right)/2,y=(top+bottom)/2}
+                row.searchZoom=math.max(1,math.min(4,.79/math.max(.01,right-left,bottom-top)))
+            end
             if row and (goal.hunt or not goal.level or (hasArea(row.path) and #points>=4)) then
                 if goal.sweep or goal.pool then
                     row.smallCamp=#row.path<2

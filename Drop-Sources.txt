@@ -205,3 +205,37 @@ https://www.classic-wow.com/database/item/13926/golden-pearl
 https://www.classic-wow.com/database/item/13422/stonescale-eel
 https://www.classic-wow.com/database/item/6522/deviate-fish
 https://www.classic-wow.com/database/item/2555/recipe-swiftness-potion
+
+Forever hunter atlas - local update
+----------------------------------
+HunterAtlas.lua combines numeric IDs, families, levels and reported zone
+sightings. Check Beast Lore: the two databases differ on some entries.
+Outdoor points use zone percentages. Close positions are grouped for legibility.
+Gold stops are a suggested player search order, not timed NPC movement.
+A single point gets one marker. Instance-only and unlocated beasts have
+guide entries. A database listing does not confirm a live spawn.
+https://wowforeverpets.com/tames
+https://foreverchanges.pro/hunter-pets
+https://www.almostgaming.com/forever/rare-hunter-pets/
+https://www.classic-wow.com/database/npc/276189/matriarch-bristlefur
+https://www.wowhead.com/forever/npc=276189/matriarch-bristlefur
+https://www.wowforeveraddon.com/rare-mobs/matriarch-bristlefur/
+https://www.classic-wow.com/database/npc/251199/head-scratcher
+https://www.wowhead.com/forever/npc=263935/old-rusthowl
+NPC references use https://www.classic-wow.com/database/npc/ followed by ID.
+Additional outdoor records: https://wowforeverpets.com/pets/ and
+https://www.wowforeveraddon.com/rare-mobs/ followed by the creature slug.
+https://www.wowhead.com/forever/npc=521/lupos
+https://www.wowhead.com/forever/npc=10200/rakshiri
+https://www.wowhead.com/forever/npc=14232/dart
+https://www.wowhead.com/forever/npc=5807/the-rake
+https://www.wowhead.com/forever/npc=2850/broken-tooth
+
+Companion drops
+https://www.zockify.com/forever/companions/
+https://www.wowhead.com/forever/item=8490/cat-carrier-siamese
+https://www.wowhead.com/forever/item=268503/tiny-azure-whelpling
+https://www.classic-wow.com/database/item/268503/tiny-azure-whelpling
+https://www.classic-wow.com/database/npc/10659/cobalt-whelp
+https://www.classic-wow.com/database/npc/10660/cobalt-broodling
+https://www.classic-wow.com/database/npc/10661/spell-eater
